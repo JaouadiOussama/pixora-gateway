@@ -1,0 +1,38 @@
+# Template: copy to .github/workflows/ci.yml in a Spring Boot repository (a service or the gateway)
+# in its first PR. The jobs come from the hub's reusable workflows, so every repository runs the
+# same checks; a change to a check is made once, in the hub (with the Security Engineer's approval).
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  pr-checks:
+    if: github.event_name == 'pull_request'
+    uses: JaouadiOussama/pixora/.github/workflows/pr-checks.yml@main
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+
+  build:
+    uses: JaouadiOussama/pixora/.github/workflows/java-ci.yml@main
+    permissions:
+      contents: read
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+  image:
+    needs: build
+    uses: JaouadiOussama/pixora/.github/workflows/image.yml@main
+    permissions:
+      contents: read
+      packages: write
