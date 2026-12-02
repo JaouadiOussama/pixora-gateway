@@ -14,13 +14,10 @@
   <groupId>io.github.jaouadioussama.pixora</groupId>
   <artifactId>pixora-gateway</artifactId>
   <version>0.0.1-SNAPSHOT</version>
-  <name>pixora-gateway</name>
-  <description>The single entry point of Pixora: backend-for-frontend and router.</description>
 
   <properties>
     <java.version>25</java.version>
     <spring-cloud.version>2025.1.4</spring-cloud.version>
-    <archunit.version>1.5.1</archunit.version>
     <error-prone.version>2.53.0</error-prone.version>
     <nullaway.version>0.14.4</nullaway.version>
     <jacoco.version>0.8.16</jacoco.version>
@@ -66,7 +63,7 @@
     <dependency>
       <groupId>com.tngtech.archunit</groupId>
       <artifactId>archunit-junit5</artifactId>
-      <version>${archunit.version}</version>
+      <version>1.5.1</version>
       <scope>test</scope>
     </dependency>
   </dependencies>
@@ -84,7 +81,6 @@
         <artifactId>maven-compiler-plugin</artifactId>
         <configuration>
           <release>${java.version}</release>
-          <showWarnings>true</showWarnings>
           <compilerArgs>
             <arg>-XDcompilePolicy=simple</arg>
             <arg>--should-stop=ifError=FLOW</arg>
@@ -152,7 +148,6 @@
         </configuration>
         <executions>
           <execution>
-            <phase>verify</phase>
             <goals>
               <goal>check</goal>
             </goals>
