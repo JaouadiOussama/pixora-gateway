@@ -23,6 +23,7 @@
     <jacoco.version>0.8.16</jacoco.version>
     <spotless.version>3.12.0</spotless.version>
     <sonar-maven-plugin.version>5.9.0.7382</sonar-maven-plugin.version>
+    <archunit.version>1.5.1</archunit.version>
     <!-- Read by `./mvnw sonar:sonar` in CI (java-ci.yml); the owner confirms them when importing the repository. -->
     <sonar.organization>jaouadioussama</sonar.organization>
     <sonar.projectKey>JaouadiOussama_pixora-gateway</sonar.projectKey>
@@ -85,7 +86,7 @@
     <dependency>
       <groupId>com.tngtech.archunit</groupId>
       <artifactId>archunit-junit5</artifactId>
-      <version>1.5.1</version>
+      <version>${archunit.version}</version>
       <scope>test</scope>
     </dependency>
   </dependencies>

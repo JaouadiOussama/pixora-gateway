@@ -1,5 +1,10 @@
 # Build stage: tests and formatting already ran in CI (java-ci.yml), so the image build only packages.
 FROM eclipse-temurin:25-jdk@sha256:ce2ef9d2d67a68de5e196d4de9d743327c44a10b57fe02ec39f572c652cacfd3 AS build
+# unzip makes the wrapper download the .zip, the file whose checksum maven-wrapper.properties pins (without it
+# the wrapper falls back to the .tar.gz and the checksum fails). This stage is not shipped.
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends unzip \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /workspace
 COPY .mvn .mvn
 COPY mvnw pom.xml ./
