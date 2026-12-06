@@ -6,6 +6,10 @@ spring:
     name: pixora-gateway
 
 management:
+  health:
+    # Off until PIXO-65 stores sessions in Redis and its tests start a Redis: without one, health is DOWN.
+    redis:
+      enabled: false
   endpoints:
     web:
       exposure:
