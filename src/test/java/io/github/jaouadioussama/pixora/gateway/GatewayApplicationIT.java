@@ -1,17 +1,8 @@
 package io.github.jaouadioussama.pixora.gateway;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
-import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
-import org.springframework.test.web.reactive.server.WebTestClient;
 
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
-@AutoConfigureWebTestClient
-class GatewayApplicationIT {
-
-  @Autowired WebTestClient webTestClient;
+class GatewayApplicationIT extends AbstractGatewayIT {
 
   @Test
   void shouldReportHealthUpWhenTheApplicationStarts() {
@@ -28,6 +19,14 @@ class GatewayApplicationIT {
 
   @Test
   void shouldExposeOnlyTheHealthEndpoint() {
-    webTestClient.get().uri("/actuator/env").exchange().expectStatus().isNotFound();
+    Login login = logIn();
+
+    webTestClient
+        .get()
+        .uri("/actuator/env")
+        .cookie("SESSION", login.after().getValue())
+        .exchange()
+        .expectStatus()
+        .isNotFound();
   }
 }
