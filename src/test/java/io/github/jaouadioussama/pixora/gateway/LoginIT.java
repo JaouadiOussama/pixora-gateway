@@ -10,9 +10,16 @@ class LoginIT extends AbstractGatewayIT {
   void shouldCreateSessionAndRedirectToStartPageAfterCodeFlow() {
     Login login = logIn();
 
-    assertThat(login.redirect().toString()).endsWith("/");
+    assertThat(login.redirect().getPath()).isEqualTo("/");
     assertThat(login.after().getValue()).isNotEqualTo(login.before().getValue());
     assertThat(login.after().getMaxAge().isNegative()).isTrue();
+  }
+
+  @Test
+  void shouldRedirectToStartPageEvenWhenAnotherPageWasAskedFirst() {
+    Login login = logIn("/somewhere");
+
+    assertThat(login.redirect().getPath()).isEqualTo("/");
   }
 
   @Test

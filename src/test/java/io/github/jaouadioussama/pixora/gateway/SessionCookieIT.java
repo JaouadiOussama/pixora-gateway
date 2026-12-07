@@ -15,6 +15,7 @@ class SessionCookieIT extends AbstractGatewayIT {
       assertThat(cookie.isHttpOnly()).isTrue();
       assertThat(cookie.getSameSite()).isEqualTo("Lax");
       assertThat(cookie.getPath()).isEqualTo("/");
+      assertThat(cookie.isSecure()).isFalse();
     }
   }
 }

@@ -2,10 +2,13 @@ package io.github.jaouadioussama.pixora.gateway;
 
 import java.net.URI;
 import java.time.Duration;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseCookie;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -29,6 +32,7 @@ public abstract class AbstractGatewayIT {
   protected static final String USERNAME = "sara";
   protected static final String PASSWORD = "test-only-password";
 
+  @ServiceConnection(name = "redis")
   protected static final GenericContainer<?> REDIS =
       new GenericContainer<>("redis:8.12.0-alpine").withExposedPorts(6379);
 
@@ -49,8 +53,6 @@ public abstract class AbstractGatewayIT {
 
   @DynamicPropertySource
   static void containerProperties(DynamicPropertyRegistry registry) {
-    registry.add("spring.data.redis.host", REDIS::getHost);
-    registry.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
     registry.add("KEYCLOAK_ISSUER_URI", () -> keycloakUrl("/realms/pixora"));
     registry.add("PIXORA_BFF_SECRET", () -> CLIENT_SECRET);
   }
@@ -59,17 +61,47 @@ public abstract class AbstractGatewayIT {
 
   /** Logs in as the test user: what the browser does in authentication.md, section 3. */
   protected Login logIn() {
-    EntityExchangeResult<Void> start =
+    return logIn(null);
+  }
+
+  /**
+   * Logs in after the browser first asked for {@code firstPath}, which sends it to the login; a
+   * {@code null} path starts at the login entry directly.
+   */
+  protected Login logIn(@Nullable String firstPath) {
+    ResponseCookie saved = null;
+    if (firstPath != null) {
+      // Without a request cache the login redirect needs no session, so there may be no cookie yet.
+      saved =
+          webTestClient
+              .get()
+              .uri(firstPath)
+              .accept(MediaType.TEXT_HTML)
+              .exchange()
+              .expectStatus()
+              .isFound()
+              .expectBody()
+              .isEmpty()
+              .getResponseCookies()
+              .getFirst("SESSION");
+    }
+    ResponseCookie sessionBeforeLogin = saved;
+    WebTestClient.RequestHeadersSpec<?> entry =
         webTestClient
             .get()
             .uri("/oauth2/authorization/keycloak")
-            .exchange()
-            .expectStatus()
-            .isFound()
-            .expectBody()
-            .isEmpty();
+            .cookies(cookies -> {
+              if (sessionBeforeLogin != null) {
+                cookies.add("SESSION", sessionBeforeLogin.getValue());
+              }
+            });
+    EntityExchangeResult<Void> start =
+        entry.exchange().expectStatus().isFound().expectBody().isEmpty();
     URI authorizationUri = location(start);
-    ResponseCookie before = sessionCookie(start);
+    ResponseCookie before =
+        sessionBeforeLogin != null && start.getResponseCookies().getFirst("SESSION") == null
+            ? sessionBeforeLogin
+            : sessionCookie(start);
     URI callback = new KeycloakBrowser().signIn(authorizationUri, USERNAME, PASSWORD);
 
     EntityExchangeResult<Void> end =

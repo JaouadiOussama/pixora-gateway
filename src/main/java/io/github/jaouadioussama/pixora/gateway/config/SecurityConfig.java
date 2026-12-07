@@ -5,6 +5,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
 import org.springframework.security.oauth2.client.registration.ReactiveClientRegistrationRepository;
 import org.springframework.security.web.server.SecurityWebFilterChain;
+import org.springframework.security.web.server.savedrequest.NoOpServerRequestCache;
 
 /** Logs users in with Keycloak: the gateway is the OAuth2 client (authentication.md, section 3). */
 @Configuration(proxyBeanMethods = false)
@@ -19,6 +20,9 @@ class SecurityConfig {
                 .permitAll()
                 .anyExchange()
                 .authenticated())
+        // After login the user always lands on "/": returning to the first page asked is out of
+        // scope.
+        .requestCache(cache -> cache.requestCache(NoOpServerRequestCache.getInstance()))
         .oauth2Login(login ->
             login.authorizationRequestResolver(
                 new PromptLoginAuthorizationRequestResolver(registrations)))
