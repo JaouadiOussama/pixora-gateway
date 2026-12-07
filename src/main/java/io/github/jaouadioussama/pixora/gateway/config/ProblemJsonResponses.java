@@ -20,15 +20,30 @@ final class ProblemJsonResponses {
 
   /** {@code 401} with the code {@code UNAUTHENTICATED}: the request has no valid session. */
   Mono<Void> unauthenticated(ServerWebExchange exchange) {
+    return write(
+        exchange, HttpStatus.UNAUTHORIZED, "Sign in to use this endpoint.", "UNAUTHENTICATED");
+  }
+
+  /** {@code 503} with the code {@code SERVICE_UNAVAILABLE}: a dependency (Keycloak) is down. */
+  Mono<Void> serviceUnavailable(ServerWebExchange exchange) {
+    return write(
+        exchange,
+        HttpStatus.SERVICE_UNAVAILABLE,
+        "The service is temporarily unavailable. Try again shortly.",
+        "SERVICE_UNAVAILABLE");
+  }
+
+  private Mono<Void> write(
+      ServerWebExchange exchange, HttpStatus status, String detail, String code) {
     Map<String, Object> problem = new LinkedHashMap<>();
     problem.put("type", "about:blank");
-    problem.put("title", "Unauthorized");
-    problem.put("status", HttpStatus.UNAUTHORIZED.value());
-    problem.put("detail", "Sign in to use this endpoint.");
+    problem.put("title", status.getReasonPhrase());
+    problem.put("status", status.value());
+    problem.put("detail", detail);
     problem.put("instance", exchange.getRequest().getPath().value());
-    problem.put("code", "UNAUTHENTICATED");
+    problem.put("code", code);
 
-    exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
+    exchange.getResponse().setStatusCode(status);
     exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_PROBLEM_JSON);
     DataBuffer body =
         exchange.getResponse().bufferFactory().wrap(jsonMapper.writeValueAsBytes(problem));
