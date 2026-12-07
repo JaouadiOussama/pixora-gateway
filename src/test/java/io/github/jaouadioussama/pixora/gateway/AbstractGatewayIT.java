@@ -1,7 +1,15 @@
 package io.github.jaouadioussama.pixora.gateway;
 
+import java.io.IOException;
 import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpRequest.BodyPublishers;
+import java.net.http.HttpResponse;
+import java.net.http.HttpResponse.BodyHandlers;
 import java.time.Duration;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -29,6 +37,8 @@ public abstract class AbstractGatewayIT {
   /** The client secret of {@code pixora-bff} in {@code keycloak/pixora-realm.json}. */
   protected static final String CLIENT_SECRET = "test-only-secret";
 
+  private static final Pattern ACCESS_TOKEN = Pattern.compile("\"access_token\":\"([^\"]+)\"");
+
   protected static final String USERNAME = "sara";
   protected static final String PASSWORD = "test-only-password";
 
@@ -39,6 +49,8 @@ public abstract class AbstractGatewayIT {
   protected static final GenericContainer<?> KEYCLOAK =
       new GenericContainer<>("quay.io/keycloak/keycloak:26.8.2")
           .withExposedPorts(8080)
+          .withEnv("KC_BOOTSTRAP_ADMIN_USERNAME", "admin")
+          .withEnv("KC_BOOTSTRAP_ADMIN_PASSWORD", "test-only-admin")
           .withCommand("start-dev", "--import-realm")
           .withCopyFileToContainer(
               MountableFile.forClasspathResource("keycloak/pixora-realm.json"),
@@ -115,6 +127,57 @@ public abstract class AbstractGatewayIT {
             .expectBody()
             .isEmpty();
     return new Login(authorizationUri, before, sessionCookie(end), location(end));
+  }
+
+  /** The CSRF cookie the gateway sets on a response to a signed-in request. */
+  protected ResponseCookie csrfCookie(Login login) {
+    ResponseCookie cookie =
+        webTestClient
+            .get()
+            .uri("/api/v1/me")
+            .cookie("SESSION", login.after().getValue())
+            .exchange()
+            .returnResult(Void.class)
+            .getResponseCookies()
+            .getFirst("XSRF-TOKEN");
+    if (cookie == null) {
+      throw new IllegalStateException("No XSRF-TOKEN cookie");
+    }
+    return cookie;
+  }
+
+  protected String csrfToken(Login login) {
+    return csrfCookie(login).getValue();
+  }
+
+  /** Ends every Keycloak session, as an admin would: the refresh token stops working. */
+  protected void endKeycloakSessions() throws IOException, InterruptedException {
+    HttpClient http = HttpClient.newHttpClient();
+    HttpResponse<String> token =
+        http.send(
+            HttpRequest.newBuilder(
+                    URI.create(keycloakUrl("/realms/master/protocol/openid-connect/token")))
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(
+                    BodyPublishers.ofString(
+                        "grant_type=password&client_id=admin-cli&username=admin"
+                            + "&password=test-only-admin"))
+                .build(),
+            BodyHandlers.ofString());
+    Matcher accessToken = ACCESS_TOKEN.matcher(token.body());
+    if (!accessToken.find()) {
+      throw new IllegalStateException("No admin token: " + token.statusCode());
+    }
+    HttpResponse<String> logout =
+        http.send(
+            HttpRequest.newBuilder(URI.create(keycloakUrl("/admin/realms/pixora/logout-all")))
+                .header("Authorization", "Bearer " + accessToken.group(1))
+                .POST(BodyPublishers.noBody())
+                .build(),
+            BodyHandlers.ofString());
+    if (logout.statusCode() / 100 != 2) {
+      throw new IllegalStateException("Keycloak logout-all answered " + logout.statusCode());
+    }
   }
 
   protected static String keycloakUrl(String path) {
