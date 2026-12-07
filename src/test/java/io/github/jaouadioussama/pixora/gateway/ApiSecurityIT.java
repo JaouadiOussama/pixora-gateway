@@ -68,7 +68,7 @@ class ApiSecurityIT extends AbstractGatewayIT {
     Login login = logIn();
     String token = csrfToken(login);
 
-    // No route matches yet (PIXO-16): passing the CSRF check ends in a 404.
+    // No route matches /api/v1/posts yet: passing the CSRF check ends in a 404.
     webTestClient
         .post()
         .uri("/api/v1/posts")

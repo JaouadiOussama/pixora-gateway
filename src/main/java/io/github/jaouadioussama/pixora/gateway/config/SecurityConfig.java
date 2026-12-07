@@ -42,8 +42,12 @@ class SecurityConfig {
             exchanges
                 .pathMatchers("/actuator/health", "/actuator/health/**")
                 .permitAll()
+                .pathMatchers("/api/**")
+                .authenticated()
+                // The rest is the Angular app: its welcome page is public and its guard protects
+                // the private pages, which only show what the API gives a signed-in user.
                 .anyExchange()
-                .authenticated())
+                .permitAll())
         // After login the user always lands on "/": returning to the first page asked is out of
         // scope.
         .requestCache(cache -> cache.requestCache(NoOpServerRequestCache.getInstance()))

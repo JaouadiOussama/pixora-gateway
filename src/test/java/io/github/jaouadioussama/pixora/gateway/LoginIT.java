@@ -16,25 +16,17 @@ class LoginIT extends AbstractGatewayIT {
   }
 
   @Test
-  void shouldRedirectToStartPageEvenWhenAnotherPageWasAskedFirst() {
-    Login login = logIn("/somewhere");
-
-    assertThat(login.redirect().getPath()).isEqualTo("/");
-  }
-
-  @Test
   void shouldKeepWorkingWithTheSameSessionCookie() {
     Login login = logIn();
 
     for (int tab = 0; tab < 2; tab++) {
-      // No route matches yet, so a signed-in request is a 404; a signed-out one is a redirect.
       webTestClient
           .get()
-          .uri("/somewhere")
+          .uri("/api/v1/me")
           .cookie("SESSION", login.after().getValue())
           .exchange()
           .expectStatus()
-          .isNotFound();
+          .isOk();
     }
   }
 
@@ -64,19 +56,5 @@ class LoginIT extends AbstractGatewayIT {
         .contains(
             "sessionAttr:org.springframework.security.oauth2.client.web.server."
                 + "WebSessionServerOAuth2AuthorizedClientRepository.AUTHORIZED_CLIENTS");
-  }
-
-  @Test
-  void shouldRedirectToKeycloakWhenThereIsNoSession() {
-    webTestClient
-        .get()
-        .uri("/somewhere")
-        .exchange()
-        .expectStatus()
-        .isFound()
-        .expectHeader()
-        .value(
-            "Location",
-            location -> assertThat(location).endsWith("/oauth2/authorization/keycloak"));
   }
 }
