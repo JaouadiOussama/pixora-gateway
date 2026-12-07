@@ -1,0 +1,59 @@
+package io.github.jaouadioussama.pixora.gateway;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.junit.jupiter.api.Test;
+
+class LoginIT extends AbstractGatewayIT {
+
+  @Test
+  void shouldCreateSessionAndRedirectToStartPageAfterCodeFlow() {
+    Login login = logIn();
+
+    assertThat(login.redirect().toString()).endsWith("/");
+    assertThat(login.after().getValue()).isNotEqualTo(login.before().getValue());
+    assertThat(login.after().getMaxAge().isNegative()).isTrue();
+  }
+
+  @Test
+  void shouldKeepWorkingWithTheSameSessionCookie() {
+    Login login = logIn();
+
+    for (int tab = 0; tab < 2; tab++) {
+      // No route matches yet, so a signed-in request is a 404; a signed-out one is a redirect.
+      webTestClient
+          .get()
+          .uri("/somewhere")
+          .cookie("SESSION", login.after().getValue())
+          .exchange()
+          .expectStatus()
+          .isNotFound();
+    }
+  }
+
+  @Test
+  void shouldStoreTheSessionUnderTheGatewayKeyPrefix() throws Exception {
+    Login login = logIn();
+
+    String keys =
+        REDIS
+            .execInContainer("redis-cli", "--scan", "--pattern", "pixora:gateway:session:*")
+            .getStdout();
+
+    assertThat(keys).contains(login.after().getValue());
+  }
+
+  @Test
+  void shouldRedirectToKeycloakWhenThereIsNoSession() {
+    webTestClient
+        .get()
+        .uri("/somewhere")
+        .exchange()
+        .expectStatus()
+        .isFound()
+        .expectHeader()
+        .value(
+            "Location",
+            location -> assertThat(location).endsWith("/oauth2/authorization/keycloak"));
+  }
+}

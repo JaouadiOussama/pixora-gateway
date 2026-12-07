@@ -1,15 +1,39 @@
 server:
   port: ${SERVER_PORT:8080}
+  reactive:
+    session:
+      cookie:
+        name: SESSION
+        path: /
+        http-only: true
+        same-site: lax
+        # true outside localhost (authentication.md, section 9).
+        secure: ${SESSION_COOKIE_SECURE:false}
 
 spring:
   application:
     name: pixora-gateway
+  session:
+    timeout: ${SESSION_IDLE_TIMEOUT:30m}
+    data:
+      redis:
+        namespace: pixora:gateway:session
+  security:
+    oauth2:
+      client:
+        provider:
+          keycloak:
+            issuer-uri: ${KEYCLOAK_ISSUER_URI}
+        registration:
+          keycloak:
+            provider: keycloak
+            client-id: pixora-bff
+            client-secret: ${PIXORA_BFF_SECRET}
+            authorization-grant-type: authorization_code
+            scope: openid,profile,email
+            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
 
 management:
-  health:
-    # Off until PIXO-65 stores sessions in Redis and its tests start a Redis: without one, health is DOWN.
-    redis:
-      enabled: false
   endpoints:
     web:
       exposure:
