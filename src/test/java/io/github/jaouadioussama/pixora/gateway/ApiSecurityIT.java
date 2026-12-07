@@ -47,6 +47,23 @@ class ApiSecurityIT extends AbstractGatewayIT {
   }
 
   @Test
+  void shouldRejectPostWithAPlantedCsrfCookie() {
+    Login login = logIn();
+    csrfToken(login);
+
+    // The token lives in the session: a cookie and header that only match each other are refused.
+    webTestClient
+        .post()
+        .uri("/api/v1/posts")
+        .cookie("SESSION", login.after().getValue())
+        .cookie("XSRF-TOKEN", "planted")
+        .header("X-XSRF-TOKEN", "planted")
+        .exchange()
+        .expectStatus()
+        .isForbidden();
+  }
+
+  @Test
   void shouldAcceptPostWithCsrfToken() {
     Login login = logIn();
     String token = csrfToken(login);
@@ -69,6 +86,8 @@ class ApiSecurityIT extends AbstractGatewayIT {
 
     assertThat(cookie.isHttpOnly()).isFalse();
     assertThat(cookie.getPath()).isEqualTo("/");
+    assertThat(cookie.isSecure()).isTrue();
+    assertThat(cookie.getSameSite()).isEqualTo("Lax");
     assertThat(cookie.getValue()).isNotBlank();
   }
 

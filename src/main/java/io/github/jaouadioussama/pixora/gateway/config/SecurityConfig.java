@@ -1,5 +1,6 @@
 package io.github.jaouadioussama.pixora.gateway.config;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.web.server.SecurityWebFiltersOrder;
@@ -11,7 +12,6 @@ import org.springframework.security.oauth2.client.web.server.WebSessionServerOAu
 import org.springframework.security.web.server.DelegatingServerAuthenticationEntryPoint;
 import org.springframework.security.web.server.SecurityWebFilterChain;
 import org.springframework.security.web.server.authentication.RedirectServerAuthenticationEntryPoint;
-import org.springframework.security.web.server.csrf.CookieServerCsrfTokenRepository;
 import org.springframework.security.web.server.csrf.ServerCsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.server.savedrequest.NoOpServerRequestCache;
 import org.springframework.security.web.server.util.matcher.ServerWebExchangeMatchers;
@@ -26,7 +26,8 @@ class SecurityConfig {
       ServerHttpSecurity http,
       ReactiveClientRegistrationRepository registrations,
       ReactiveOAuth2AuthorizedClientManager clients,
-      JsonMapper jsonMapper) {
+      JsonMapper jsonMapper,
+      @Value("${server.reactive.session.cookie.secure:true}") boolean secureCookies) {
     ProblemJsonResponses problems = new ProblemJsonResponses(jsonMapper);
     // /api/** never redirects to the login page: Angular reacts to a 401 (authentication.md,
     // section 3).
@@ -47,13 +48,13 @@ class SecurityConfig {
         // scope.
         .requestCache(cache -> cache.requestCache(NoOpServerRequestCache.getInstance()))
         .exceptionHandling(handling -> handling.authenticationEntryPoint(entryPoint))
-        // The cookie holds the token the browser sends back in X-XSRF-TOKEN (cookie-to-header).
         .csrf(csrf ->
-            csrf.csrfTokenRepository(CookieServerCsrfTokenRepository.withHttpOnlyFalse())
+            csrf.csrfTokenRepository(new SessionCsrfTokenRepository())
                 .csrfTokenRequestHandler(new ServerCsrfTokenRequestAttributeHandler()))
-        .addFilterAfter(new CsrfCookieWebFilter(), SecurityWebFiltersOrder.CSRF)
         .addFilterAfter(
             new ApiSessionRefreshFilter(clients, problems), SecurityWebFiltersOrder.AUTHORIZATION)
+        // Last, so only a signed-in request that passed every check gets the cookie.
+        .addFilterAt(new CsrfCookieWebFilter(secureCookies), SecurityWebFiltersOrder.LAST)
         .oauth2Login(login ->
             login.authorizationRequestResolver(
                 new PromptLoginAuthorizationRequestResolver(registrations)))
