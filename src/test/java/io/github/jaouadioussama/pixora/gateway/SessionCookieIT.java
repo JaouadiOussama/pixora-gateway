@@ -8,14 +8,14 @@ import org.springframework.http.ResponseCookie;
 class SessionCookieIT extends AbstractGatewayIT {
 
   @Test
-  void shouldSetHttpOnlySameSiteLaxCookie() {
+  void shouldSetHttpOnlySameSiteLaxSecureCookie() {
     Login login = logIn();
 
     for (ResponseCookie cookie : new ResponseCookie[] {login.before(), login.after()}) {
       assertThat(cookie.isHttpOnly()).isTrue();
       assertThat(cookie.getSameSite()).isEqualTo("Lax");
       assertThat(cookie.getPath()).isEqualTo("/");
-      assertThat(cookie.isSecure()).isFalse();
+      assertThat(cookie.isSecure()).isTrue();
     }
   }
 }

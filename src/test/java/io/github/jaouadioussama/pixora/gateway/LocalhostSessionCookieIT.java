@@ -9,15 +9,15 @@ import org.springframework.http.ResponseCookie;
 
 @SpringBootTest(
     webEnvironment = WebEnvironment.RANDOM_PORT,
-    properties = "SESSION_COOKIE_SECURE=true")
-class SecureSessionCookieIT extends AbstractGatewayIT {
+    properties = "SESSION_COOKIE_SECURE=false")
+class LocalhostSessionCookieIT extends AbstractGatewayIT {
 
   @Test
-  void shouldSetSecureCookieWhenConfiguredOutsideLocalhost() {
+  void shouldDropSecureOnlyWhenTurnedOffForLocalhost() {
     Login login = logIn();
 
     for (ResponseCookie cookie : new ResponseCookie[] {login.before(), login.after()}) {
-      assertThat(cookie.isSecure()).isTrue();
+      assertThat(cookie.isSecure()).isFalse();
     }
   }
 }

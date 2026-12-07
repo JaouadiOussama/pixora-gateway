@@ -51,6 +51,22 @@ class LoginIT extends AbstractGatewayIT {
   }
 
   @Test
+  void shouldKeepTheTokensInTheRedisSession() throws Exception {
+    Login login = logIn();
+
+    String fields =
+        REDIS
+            .execInContainer(
+                "redis-cli", "HKEYS", "pixora:gateway:session:sessions:" + login.after().getValue())
+            .getStdout();
+
+    assertThat(fields)
+        .contains(
+            "sessionAttr:org.springframework.security.oauth2.client.web.server."
+                + "WebSessionServerOAuth2AuthorizedClientRepository.AUTHORIZED_CLIENTS");
+  }
+
+  @Test
   void shouldRedirectToKeycloakWhenThereIsNoSession() {
     webTestClient
         .get()

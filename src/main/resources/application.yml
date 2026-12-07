@@ -7,8 +7,8 @@ server:
         path: /
         http-only: true
         same-site: lax
-        # true outside localhost (authentication.md, section 9).
-        secure: ${SESSION_COOKIE_SECURE:false}
+        # Secure by default (authentication.md, section 9); set false only for plain-HTTP local runs.
+        secure: ${SESSION_COOKIE_SECURE:true}
 
 spring:
   application:
