@@ -5,12 +5,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
+import org.springframework.mock.web.server.MockWebSession;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.security.oauth2.client.ClientAuthorizationException;
@@ -18,8 +19,8 @@ import org.springframework.security.oauth2.client.ClientAuthorizationRequiredExc
 import org.springframework.security.oauth2.client.ReactiveOAuth2AuthorizedClientManager;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
-import org.springframework.web.server.WebSession;
 import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
 import tools.jackson.databind.json.JsonMapper;
 
 class ApiSessionRefreshFilterTest {
@@ -28,15 +29,21 @@ class ApiSessionRefreshFilterTest {
       mock(ReactiveOAuth2AuthorizedClientManager.class);
   private final ApiSessionRefreshFilter filter =
       new ApiSessionRefreshFilter(clients, new ProblemJsonResponses(JsonMapper.builder().build()));
+  private final MockWebSession session = new MockWebSession();
   private final MockServerWebExchange exchange =
-      MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/me"));
+      MockServerWebExchange.builder(MockServerHttpRequest.get("/api/v1/me"))
+          .session(session)
+          .build();
   private final AtomicBoolean chainCalled = new AtomicBoolean();
+
+  @BeforeEach
+  void startSession() {
+    session.start();
+  }
 
   @Test
   void shouldEndTheSessionAndAnswer401WhenKeycloakAnswersInvalidGrant() {
     failRefreshWith(rejected(OAuth2ErrorCodes.INVALID_GRANT));
-    WebSession session = Objects.requireNonNull(exchange.getSession().block());
-    session.start();
 
     run();
 
@@ -52,20 +59,20 @@ class ApiSessionRefreshFilterTest {
     run();
 
     assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    assertThat(session.isStarted()).isFalse();
     assertThat(chainCalled).isFalse();
   }
 
   @Test
   void shouldKeepTheSessionAndAnswer503WhenKeycloakIsUnavailable() {
     failRefreshWith(rejected(OAuth2ErrorCodes.SERVER_ERROR));
-    WebSession session = Objects.requireNonNull(exchange.getSession().block());
-    session.start();
 
     run();
 
     assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
-    assertThat(exchange.getResponse().getBodyAsString().block())
-        .contains("\"code\":\"SERVICE_UNAVAILABLE\"");
+    StepVerifier.create(exchange.getResponse().getBodyAsString())
+        .assertNext(body -> assertThat(body).contains("\"code\":\"SERVICE_UNAVAILABLE\""))
+        .verifyComplete();
     assertThat(session.isStarted()).isTrue();
     assertThat(chainCalled).isFalse();
   }
@@ -77,6 +84,7 @@ class ApiSessionRefreshFilterTest {
     run();
 
     assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+    assertThat(session.isStarted()).isTrue();
     assertThat(chainCalled).isFalse();
   }
 
@@ -89,16 +97,17 @@ class ApiSessionRefreshFilterTest {
   }
 
   private void run() {
-    filter
-        .filter(
-            exchange,
-            ignored -> {
-              chainCalled.set(true);
-              return Mono.empty();
-            })
-        .contextWrite(
-            ReactiveSecurityContextHolder.withAuthentication(
-                new TestingAuthenticationToken("sara", "n/a")))
-        .block();
+    StepVerifier.create(
+            filter
+                .filter(
+                    exchange,
+                    ignored -> {
+                      chainCalled.set(true);
+                      return Mono.empty();
+                    })
+                .contextWrite(
+                    ReactiveSecurityContextHolder.withAuthentication(
+                        new TestingAuthenticationToken("sara", "n/a"))))
+        .verifyComplete();
   }
 }
