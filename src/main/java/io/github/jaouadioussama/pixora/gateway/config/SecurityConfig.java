@@ -46,7 +46,8 @@ class SecurityConfig {
                 (exchange, failure) -> problems.unauthenticated(exchange)))
         .csrf(csrf ->
             csrf.csrfTokenRepository(new SessionCsrfTokenRepository())
-                .csrfTokenRequestHandler(new ServerCsrfTokenRequestAttributeHandler()))
+                .csrfTokenRequestHandler(new ServerCsrfTokenRequestAttributeHandler())
+                .accessDeniedHandler((exchange, denied) -> problems.csrfTokenInvalid(exchange)))
         .addFilterAfter(
             new ApiSessionRefreshFilter(clients, problems), SecurityWebFiltersOrder.AUTHORIZATION)
         // Last, so only a signed-in request that passed every check gets the cookie.
