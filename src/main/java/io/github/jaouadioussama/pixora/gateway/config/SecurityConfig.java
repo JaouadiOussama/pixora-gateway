@@ -53,7 +53,7 @@ class SecurityConfig {
         .addFilterAt(new CsrfCookieWebFilter(secureCookies), SecurityWebFiltersOrder.LAST)
         .oauth2Login(login ->
             login.authorizationRequestResolver(
-                new PromptLoginAuthorizationRequestResolver(registrations)))
+                new PixoraAuthorizationRequestResolver(registrations)))
         .build();
   }
 

@@ -16,6 +16,13 @@ class LoginIT extends AbstractGatewayIT {
   }
 
   @Test
+  void shouldNotAskForRegistrationOnPlainLogin() {
+    var start = start("/oauth2/authorization/keycloak");
+
+    assertThat(location(start).getQuery()).contains("prompt=login").doesNotContain("prompt=create");
+  }
+
+  @Test
   void shouldKeepWorkingWithTheSameSessionCookie() {
     Login login = logIn();
 

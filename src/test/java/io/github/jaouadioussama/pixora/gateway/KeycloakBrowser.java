@@ -15,14 +15,14 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * The part of the login that a browser does on Keycloak's side: opens the authorization URL, fills
- * the login form and returns the callback URL Keycloak redirects to. The gateway's own steps are
- * driven by the tests with {@code WebTestClient}.
+ * The part of the login and the sign-up that a browser does on Keycloak's side: opens the
+ * authorization URL, fills the login or the registration form and returns the callback URL Keycloak
+ * redirects to. The gateway's own steps are driven by the tests with {@code WebTestClient}.
  */
 final class KeycloakBrowser {
 
-  private static final Pattern FORM_ACTION =
-      Pattern.compile("<form[^>]*id=\"kc-form-login\"[^>]*action=\"([^\"]+)\"");
+  private static final String LOGIN_FORM = "kc-form-login";
+  private static final String REGISTER_FORM = "kc-register-form";
 
   private final HttpClient http =
       HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
@@ -32,23 +32,50 @@ final class KeycloakBrowser {
 
   /** Signs in on Keycloak and returns the redirect URI, with the code and the state. */
   URI signIn(URI authorizationUri, String username, String password) {
-    String loginPage = send(HttpRequest.newBuilder(authorizationUri).GET()).body();
-    Matcher form = FORM_ACTION.matcher(loginPage);
+    return submit(open(authorizationUri), LOGIN_FORM, "username", username, "password", password);
+  }
+
+  /** Opens the authorization URI and returns the page Keycloak shows. */
+  String open(URI authorizationUri) {
+    return send(HttpRequest.newBuilder(authorizationUri).GET()).body();
+  }
+
+  /** Fills the registration form and returns the redirect URI, with the code and the state. */
+  URI signUp(URI authorizationUri, String username, String email, String password) {
+    return submit(
+        open(authorizationUri),
+        REGISTER_FORM,
+        "username",
+        username,
+        "email",
+        email,
+        "password",
+        password,
+        "password-confirm",
+        password);
+  }
+
+  private URI submit(String page, String formId, String... fields) {
+    Matcher form =
+        Pattern.compile("<form[^>]*id=\"" + formId + "\"[^>]*action=\"([^\"]+)\"").matcher(page);
     if (!form.find()) {
-      throw new IllegalStateException("No login form on the Keycloak page");
+      throw new IllegalStateException("No " + formId + " form on the Keycloak page");
     }
     URI action = URI.create(form.group(1).replace("&amp;", "&"));
-    String body = "username=" + encode(username) + "&password=" + encode(password);
+    StringBuilder body = new StringBuilder();
+    for (int i = 0; i < fields.length; i += 2) {
+      body.append(i == 0 ? "" : "&").append(fields[i]).append('=').append(encode(fields[i + 1]));
+    }
     HttpResponse<String> redirect =
         send(
             HttpRequest.newBuilder(action)
                 .header("Content-Type", "application/x-www-form-urlencoded")
-                .POST(HttpRequest.BodyPublishers.ofString(body)));
+                .POST(HttpRequest.BodyPublishers.ofString(body.toString())));
     return redirect
         .headers()
         .firstValue("Location")
         .map(URI::create)
-        .orElseThrow(() -> new IllegalStateException("Keycloak did not redirect after login"));
+        .orElseThrow(() -> new IllegalStateException("Keycloak did not redirect after the form"));
   }
 
   private HttpResponse<String> send(HttpRequest.Builder request) {

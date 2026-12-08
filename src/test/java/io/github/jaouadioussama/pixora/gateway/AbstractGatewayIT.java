@@ -8,6 +8,7 @@ import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.time.Duration;
+import java.util.function.BiFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -80,18 +81,35 @@ public abstract class AbstractGatewayIT {
 
   /** Logs in as the test user: what the browser does in authentication.md, section 3. */
   protected Login logIn() {
-    EntityExchangeResult<Void> start =
-        webTestClient
-            .get()
-            .uri("/oauth2/authorization/keycloak")
-            .exchange()
-            .expectStatus()
-            .isFound()
-            .expectBody()
-            .isEmpty();
+    return enter(
+        "/oauth2/authorization/keycloak",
+        (browser, authorizationUri) -> browser.signIn(authorizationUri, USERNAME, PASSWORD));
+  }
+
+  /** Signs up a new user: the same flow, started on the sign-up entry (section 6). */
+  protected Login signUp(String username, String email, String password) {
+    return enter(
+        "/oauth2/signup/keycloak",
+        (browser, authorizationUri) -> browser.signUp(authorizationUri, username, email, password));
+  }
+
+  /** What the gateway answers on an entry: a redirect to Keycloak and the first session cookie. */
+  protected EntityExchangeResult<Void> start(String entry) {
+    return webTestClient
+        .get()
+        .uri(entry)
+        .exchange()
+        .expectStatus()
+        .isFound()
+        .expectBody()
+        .isEmpty();
+  }
+
+  private Login enter(String entry, BiFunction<KeycloakBrowser, URI, URI> keycloakSteps) {
+    EntityExchangeResult<Void> start = start(entry);
     URI authorizationUri = location(start);
     ResponseCookie before = sessionCookie(start);
-    URI callback = new KeycloakBrowser().signIn(authorizationUri, USERNAME, PASSWORD);
+    URI callback = keycloakSteps.apply(new KeycloakBrowser(), authorizationUri);
 
     EntityExchangeResult<Void> end =
         webTestClient
@@ -161,7 +179,7 @@ public abstract class AbstractGatewayIT {
     return "http://localhost:" + KEYCLOAK.getMappedPort(8080) + path;
   }
 
-  private static URI location(EntityExchangeResult<?> result) {
+  protected static URI location(EntityExchangeResult<?> result) {
     URI location = result.getResponseHeaders().getLocation();
     if (location == null) {
       throw new IllegalStateException("No Location header");
@@ -169,7 +187,7 @@ public abstract class AbstractGatewayIT {
     return location;
   }
 
-  private static ResponseCookie sessionCookie(EntityExchangeResult<?> result) {
+  protected static ResponseCookie sessionCookie(EntityExchangeResult<?> result) {
     ResponseCookie cookie = result.getResponseCookies().getFirst("SESSION");
     if (cookie == null) {
       throw new IllegalStateException("No SESSION cookie");
