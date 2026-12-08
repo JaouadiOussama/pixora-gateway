@@ -18,6 +18,37 @@ spring:
     data:
       redis:
         namespace: pixora:gateway:session
+  cloud:
+    gateway:
+      server:
+        webflux:
+          # Services only ever see the JWT (authentication.md, section 4).
+          default-filters:
+            - RemoveRequestHeader=Cookie
+          routes:
+            # The routing map is in conventions.md, section 4.2: /api is removed and /me is the
+            # current user of user-service.
+            - id: user-me
+              uri: ${USER_SERVICE_URL}
+              predicates:
+                - Path=/api/v1/me,/api/v1/me/**
+              filters:
+                - TokenRelay=keycloak
+                - RewritePath=/api/v1/me(?<rest>.*), /v1/users/me$\{rest}
+            # The gateway owns these paths: what it does not answer itself is not the app's.
+            - id: gateway-paths
+              uri: no://op
+              order: 1000
+              predicates:
+                - Path=/api/**,/oauth2/**,/login/**,/actuator/**
+              filters:
+                - SetStatus=404
+            # Every other path is the Angular app, which runs its own guard for private pages.
+            - id: web
+              uri: ${WEB_URL}
+              order: 2000
+              predicates:
+                - Path=/**
   security:
     oauth2:
       client:

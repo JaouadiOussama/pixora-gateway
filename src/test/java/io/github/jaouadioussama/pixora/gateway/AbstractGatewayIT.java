@@ -10,7 +10,6 @@ import java.net.http.HttpResponse.BodyHandlers;
 import java.time.Duration;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
@@ -58,6 +57,12 @@ public abstract class AbstractGatewayIT {
           .waitingFor(Wait.forHttp("/realms/pixora").forPort(8080))
           .withStartupTimeout(Duration.ofMinutes(3));
 
+  /** Stands in for user-service and for pixora-web: the gateway routes to them over HTTP. */
+  protected static final StubService USER_SERVICE =
+      new StubService(MediaType.APPLICATION_JSON, "{\"username\":\"sara\"}");
+
+  protected static final StubService WEB = new StubService(MediaType.TEXT_HTML, "<html></html>");
+
   static {
     REDIS.start();
     KEYCLOAK.start();
@@ -67,53 +72,25 @@ public abstract class AbstractGatewayIT {
   static void containerProperties(DynamicPropertyRegistry registry) {
     registry.add("KEYCLOAK_ISSUER_URI", () -> keycloakUrl("/realms/pixora"));
     registry.add("PIXORA_BFF_SECRET", () -> CLIENT_SECRET);
+    registry.add("USER_SERVICE_URL", USER_SERVICE::url);
+    registry.add("WEB_URL", WEB::url);
   }
 
   @Autowired protected WebTestClient webTestClient;
 
   /** Logs in as the test user: what the browser does in authentication.md, section 3. */
   protected Login logIn() {
-    return logIn(null);
-  }
-
-  /**
-   * Logs in after the browser first asked for {@code firstPath}, which sends it to the login; a
-   * {@code null} path starts at the login entry directly.
-   */
-  protected Login logIn(@Nullable String firstPath) {
-    ResponseCookie saved = null;
-    if (firstPath != null) {
-      // Without a request cache the login redirect needs no session, so there may be no cookie yet.
-      saved =
-          webTestClient
-              .get()
-              .uri(firstPath)
-              .accept(MediaType.TEXT_HTML)
-              .exchange()
-              .expectStatus()
-              .isFound()
-              .expectBody()
-              .isEmpty()
-              .getResponseCookies()
-              .getFirst("SESSION");
-    }
-    ResponseCookie sessionBeforeLogin = saved;
-    WebTestClient.RequestHeadersSpec<?> entry =
+    EntityExchangeResult<Void> start =
         webTestClient
             .get()
             .uri("/oauth2/authorization/keycloak")
-            .cookies(cookies -> {
-              if (sessionBeforeLogin != null) {
-                cookies.add("SESSION", sessionBeforeLogin.getValue());
-              }
-            });
-    EntityExchangeResult<Void> start =
-        entry.exchange().expectStatus().isFound().expectBody().isEmpty();
+            .exchange()
+            .expectStatus()
+            .isFound()
+            .expectBody()
+            .isEmpty();
     URI authorizationUri = location(start);
-    ResponseCookie before =
-        sessionBeforeLogin != null && start.getResponseCookies().getFirst("SESSION") == null
-            ? sessionBeforeLogin
-            : sessionCookie(start);
+    ResponseCookie before = sessionCookie(start);
     URI callback = new KeycloakBrowser().signIn(authorizationUri, USERNAME, PASSWORD);
 
     EntityExchangeResult<Void> end =
