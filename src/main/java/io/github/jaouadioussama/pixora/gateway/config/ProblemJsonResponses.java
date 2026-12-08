@@ -12,6 +12,10 @@ import tools.jackson.databind.json.JsonMapper;
 /** Writes the gateway's own errors as RFC 9457 problem details (conventions.md, section 4.5). */
 final class ProblemJsonResponses {
 
+  private static final String ABOUT_BLANK = "about:blank";
+  private static final String CSRF_TOKEN_INVALID_TYPE =
+      "https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#csrf-token-invalid";
+
   private final JsonMapper jsonMapper;
 
   ProblemJsonResponses(JsonMapper jsonMapper) {
@@ -33,11 +37,35 @@ final class ProblemJsonResponses {
         "SERVICE_UNAVAILABLE");
   }
 
+  /**
+   * {@code 403} with the code {@code CSRF_TOKEN_INVALID}: a write on {@code /api/**} has no valid
+   * {@code X-XSRF-TOKEN} header (contracts/problem-types.md).
+   */
+  Mono<Void> csrfTokenInvalid(ServerWebExchange exchange) {
+    return write(
+        exchange,
+        HttpStatus.FORBIDDEN,
+        CSRF_TOKEN_INVALID_TYPE,
+        "CSRF token missing or invalid",
+        "The X-XSRF-TOKEN header is missing or doesn't match the XSRF-TOKEN cookie.",
+        "CSRF_TOKEN_INVALID");
+  }
+
   private Mono<Void> write(
       ServerWebExchange exchange, HttpStatus status, String detail, String code) {
+    return write(exchange, status, ABOUT_BLANK, status.getReasonPhrase(), detail, code);
+  }
+
+  private Mono<Void> write(
+      ServerWebExchange exchange,
+      HttpStatus status,
+      String type,
+      String title,
+      String detail,
+      String code) {
     Map<String, Object> problem = new LinkedHashMap<>();
-    problem.put("type", "about:blank");
-    problem.put("title", status.getReasonPhrase());
+    problem.put("type", type);
+    problem.put("title", title);
     problem.put("status", status.value());
     problem.put("detail", detail);
     problem.put("instance", exchange.getRequest().getPath().value());

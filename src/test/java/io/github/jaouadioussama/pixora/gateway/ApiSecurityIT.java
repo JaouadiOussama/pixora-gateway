@@ -7,6 +7,9 @@ import org.springframework.http.MediaType;
 
 class ApiSecurityIT extends AbstractGatewayIT {
 
+  private static final String CSRF_PROBLEM_TYPE =
+      "https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#csrf-token-invalid";
+
   @Test
   void shouldAnswer401ProblemJsonWithoutSession() {
     webTestClient
@@ -43,7 +46,20 @@ class ApiSecurityIT extends AbstractGatewayIT {
         .cookie("SESSION", login.after().getValue())
         .exchange()
         .expectStatus()
-        .isForbidden();
+        .isForbidden()
+        .expectHeader()
+        .contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+        .expectBody()
+        .jsonPath("$.type")
+        .isEqualTo(CSRF_PROBLEM_TYPE)
+        .jsonPath("$.title")
+        .isEqualTo("CSRF token missing or invalid")
+        .jsonPath("$.status")
+        .isEqualTo(403)
+        .jsonPath("$.instance")
+        .isEqualTo("/api/v1/posts")
+        .jsonPath("$.code")
+        .isEqualTo("CSRF_TOKEN_INVALID");
   }
 
   @Test
@@ -60,7 +76,12 @@ class ApiSecurityIT extends AbstractGatewayIT {
         .header("X-XSRF-TOKEN", "planted")
         .exchange()
         .expectStatus()
-        .isForbidden();
+        .isForbidden()
+        .expectHeader()
+        .contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+        .expectBody()
+        .jsonPath("$.code")
+        .isEqualTo("CSRF_TOKEN_INVALID");
   }
 
   @Test
