@@ -9,12 +9,9 @@ import org.springframework.security.oauth2.client.ReactiveOAuth2AuthorizedClient
 import org.springframework.security.oauth2.client.registration.ReactiveClientRegistrationRepository;
 import org.springframework.security.oauth2.client.web.server.ServerOAuth2AuthorizedClientRepository;
 import org.springframework.security.oauth2.client.web.server.WebSessionServerOAuth2AuthorizedClientRepository;
-import org.springframework.security.web.server.DelegatingServerAuthenticationEntryPoint;
 import org.springframework.security.web.server.SecurityWebFilterChain;
-import org.springframework.security.web.server.authentication.RedirectServerAuthenticationEntryPoint;
 import org.springframework.security.web.server.csrf.ServerCsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.server.savedrequest.NoOpServerRequestCache;
-import org.springframework.security.web.server.util.matcher.ServerWebExchangeMatchers;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Logs users in with Keycloak: the gateway is the OAuth2 client (authentication.md, section 3). */
@@ -29,15 +26,6 @@ class SecurityConfig {
       JsonMapper jsonMapper,
       @Value("${server.reactive.session.cookie.secure:true}") boolean secureCookies) {
     ProblemJsonResponses problems = new ProblemJsonResponses(jsonMapper);
-    // /api/** never redirects to the login page: Angular reacts to a 401 (authentication.md,
-    // section 3).
-    DelegatingServerAuthenticationEntryPoint entryPoint =
-        new DelegatingServerAuthenticationEntryPoint(
-            new DelegatingServerAuthenticationEntryPoint.DelegateEntry(
-                ServerWebExchangeMatchers.pathMatchers("/api/**"),
-                (exchange, failure) -> problems.unauthenticated(exchange)));
-    entryPoint.setDefaultEntryPoint(
-        new RedirectServerAuthenticationEntryPoint("/oauth2/authorization/keycloak"));
     return http.authorizeExchange(exchanges ->
             exchanges
                 .pathMatchers("/actuator/health", "/actuator/health/**")
@@ -51,7 +39,11 @@ class SecurityConfig {
         // After login the user always lands on "/": returning to the first page asked is out of
         // scope.
         .requestCache(cache -> cache.requestCache(NoOpServerRequestCache.getInstance()))
-        .exceptionHandling(handling -> handling.authenticationEntryPoint(entryPoint))
+        // Only /api/** needs a session, and it never redirects to the login page: Angular reacts to
+        // a 401 (authentication.md, section 4).
+        .exceptionHandling(handling ->
+            handling.authenticationEntryPoint(
+                (exchange, failure) -> problems.unauthenticated(exchange)))
         .csrf(csrf ->
             csrf.csrfTokenRepository(new SessionCsrfTokenRepository())
                 .csrfTokenRequestHandler(new ServerCsrfTokenRequestAttributeHandler()))

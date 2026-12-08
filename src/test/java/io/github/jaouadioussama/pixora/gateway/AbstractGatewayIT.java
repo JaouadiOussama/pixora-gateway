@@ -15,6 +15,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseCookie;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -57,9 +58,10 @@ public abstract class AbstractGatewayIT {
           .withStartupTimeout(Duration.ofMinutes(3));
 
   /** Stands in for user-service and for pixora-web: the gateway routes to them over HTTP. */
-  protected static final StubService USER_SERVICE = new StubService("{\"username\":\"sara\"}");
+  protected static final StubService USER_SERVICE =
+      new StubService(MediaType.APPLICATION_JSON, "{\"username\":\"sara\"}");
 
-  protected static final StubService WEB = new StubService("<html></html>");
+  protected static final StubService WEB = new StubService(MediaType.TEXT_HTML, "<html></html>");
 
   static {
     REDIS.start();

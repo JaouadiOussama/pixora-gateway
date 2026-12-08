@@ -3,12 +3,13 @@ package io.github.jaouadioussama.pixora.gateway;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import reactor.core.publisher.Mono;
 import reactor.netty.DisposableServer;
 import reactor.netty.http.server.HttpServer;
 
 /**
- * A downstream service for the routing tests: it answers every request with the same JSON body and
+ * A downstream service for the routing tests: it answers every request with the same body and
  * remembers what it received, so a test can check what the gateway sent (or that it sent nothing).
  */
 final class StubService {
@@ -19,7 +20,7 @@ final class StubService {
   private final List<Request> requests = new CopyOnWriteArrayList<>();
   private final DisposableServer server;
 
-  StubService(String responseBody) {
+  StubService(MediaType contentType, String responseBody) {
     this.server =
         HttpServer.create()
             .host("localhost")
@@ -31,7 +32,7 @@ final class StubService {
                   .forEach(header -> headers.add(header.getKey(), header.getValue()));
               requests.add(new Request(request.method().name(), request.uri(), headers));
               return response
-                  .header("Content-Type", "application/json")
+                  .header("Content-Type", contentType.toString())
                   .sendString(Mono.just(responseBody));
             })
             .bindNow();

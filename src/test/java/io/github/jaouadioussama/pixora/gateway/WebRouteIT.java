@@ -38,6 +38,21 @@ class WebRouteIT extends AbstractGatewayIT {
   }
 
   @Test
+  void shouldNotStartASessionForAnAnonymousVisitor() {
+    webTestClient
+        .get()
+        .uri("/")
+        .accept(MediaType.TEXT_HTML)
+        .exchange()
+        .expectStatus()
+        .isOk()
+        .expectCookie()
+        .doesNotExist("SESSION")
+        .expectCookie()
+        .doesNotExist("XSRF-TOKEN");
+  }
+
+  @Test
   void shouldNotSendUnknownApiOrGatewayPathsToTheApp() {
     Login login = logIn();
     WEB.reset();
