@@ -40,6 +40,15 @@ final class KeycloakBrowser {
     return send(HttpRequest.newBuilder(authorizationUri).GET()).body();
   }
 
+  /** Calls Keycloak's end-session endpoint and returns where Keycloak sends the browser next. */
+  URI endSession(URI endSessionUri) {
+    return send(HttpRequest.newBuilder(endSessionUri).GET())
+        .headers()
+        .firstValue("Location")
+        .map(URI::create)
+        .orElseThrow(() -> new IllegalStateException("Keycloak did not redirect after logout"));
+  }
+
   /** Fills the registration form and returns the redirect URI, with the code and the state. */
   URI signUp(URI authorizationUri, String username, String email, String password) {
     return submit(

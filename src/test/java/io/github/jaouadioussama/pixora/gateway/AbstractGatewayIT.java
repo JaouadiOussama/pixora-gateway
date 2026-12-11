@@ -109,7 +109,8 @@ public abstract class AbstractGatewayIT {
     EntityExchangeResult<Void> start = start(entry);
     URI authorizationUri = location(start);
     ResponseCookie before = sessionCookie(start);
-    URI callback = keycloakSteps.apply(new KeycloakBrowser(), authorizationUri);
+    KeycloakBrowser browser = new KeycloakBrowser();
+    URI callback = keycloakSteps.apply(browser, authorizationUri);
 
     EntityExchangeResult<Void> end =
         webTestClient
@@ -121,7 +122,7 @@ public abstract class AbstractGatewayIT {
             .isFound()
             .expectBody()
             .isEmpty();
-    return new Login(authorizationUri, before, sessionCookie(end), location(end));
+    return new Login(authorizationUri, before, sessionCookie(end), location(end), browser);
   }
 
   /** The CSRF cookie the gateway sets on a response to a signed-in request. */
@@ -197,8 +198,13 @@ public abstract class AbstractGatewayIT {
 
   /**
    * The outcome of a login: the authorization URI the gateway sent the browser to, the session
-   * cookie before and after the login, and where the gateway redirected at the end.
+   * cookie before and after the login, where the gateway redirected at the end, and the browser
+   * that holds Keycloak's own session cookies.
    */
   protected record Login(
-      URI authorizationUri, ResponseCookie before, ResponseCookie after, URI redirect) {}
+      URI authorizationUri,
+      ResponseCookie before,
+      ResponseCookie after,
+      URI redirect,
+      KeycloakBrowser browser) {}
 }
