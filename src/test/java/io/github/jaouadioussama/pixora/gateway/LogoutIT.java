@@ -14,7 +14,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 class LogoutIT extends AbstractGatewayIT {
 
   @Test
-  void shouldRedirectToKeycloakAndDeleteTheSessionOnPostWithCsrfToken() throws Exception {
+  void shouldRedirectToKeycloakAndDeleteTheSessionOnPostWithCsrfToken() {
     Login login = logIn();
     String session = login.after().getValue();
 
@@ -27,14 +27,13 @@ class LogoutIT extends AbstractGatewayIT {
     assertThat(query.getFirst("id_token_hint")).isNotBlank();
     assertThat(query.getFirst("post_logout_redirect_uri")).endsWith("/welcome");
     assertThat(sessionExists(session)).isFalse();
-    System.out.println(
-        "DBG old="
-            + session
-            + " new="
-            + sessionCookie(result).getValue()
-            + " redisNew="
-            + sessionExists(sessionCookie(result).getValue()));
     assertThat(sessionCookie(result).getMaxAge()).isEqualTo(Duration.ZERO);
+    assertThat(result.getResponseCookies().get("XSRF-TOKEN"))
+        .singleElement()
+        .satisfies(cookie -> {
+          assertThat(cookie.getMaxAge()).isEqualTo(Duration.ZERO);
+          assertThat(cookie.getPath()).isEqualTo("/");
+        });
   }
 
   @Test
@@ -103,6 +102,8 @@ class LogoutIT extends AbstractGatewayIT {
   void shouldRejectPostWithoutCsrfTokenAndKeepTheSession() {
     Login login = logIn();
     String session = login.after().getValue();
+    // Puts a CSRF token in the session, so the 403 comes from the missing token in the request and
+    // not from an empty session.
     csrfToken(login);
 
     webTestClient

@@ -4,6 +4,7 @@ import org.springframework.http.ResponseCookie;
 import org.springframework.security.authentication.AuthenticationTrustResolver;
 import org.springframework.security.authentication.AuthenticationTrustResolverImpl;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
+import org.springframework.security.web.server.authentication.logout.ServerLogoutHandler;
 import org.springframework.security.web.server.csrf.CsrfToken;
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebFilter;
@@ -45,12 +46,22 @@ class CsrfCookieWebFilter implements WebFilter {
         .then(chain.filter(exchange));
   }
 
+  /** Expires the cookie when the user logs out, with the attributes it was set with. */
+  ServerLogoutHandler expireOnLogout() {
+    return (exchange, authentication) ->
+        Mono.fromRunnable(
+            () -> exchange.getExchange().getResponse().addCookie(cookie("").maxAge(0).build()));
+  }
+
   private ResponseCookie cookie(CsrfToken csrf) {
-    return ResponseCookie.from(COOKIE_NAME, csrf.getToken())
+    return cookie(csrf.getToken()).build();
+  }
+
+  private ResponseCookie.ResponseCookieBuilder cookie(String value) {
+    return ResponseCookie.from(COOKIE_NAME, value)
         .httpOnly(false)
         .secure(secure)
         .sameSite("Lax")
-        .path("/")
-        .build();
+        .path("/");
   }
 }

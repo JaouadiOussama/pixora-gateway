@@ -40,6 +40,7 @@ class SecurityConfig {
       JsonMapper jsonMapper,
       @Value("${server.reactive.session.cookie.secure:true}") boolean secureCookies) {
     ProblemJsonResponses problems = new ProblemJsonResponses(jsonMapper);
+    CsrfCookieWebFilter csrfCookie = new CsrfCookieWebFilter(secureCookies);
     return http.authorizeExchange(exchanges ->
             exchanges
                 .pathMatchers("/actuator/health", "/actuator/health/**")
@@ -66,16 +67,18 @@ class SecurityConfig {
         .addFilterAfter(
             new ApiSessionRefreshFilter(clients, problems), SecurityWebFiltersOrder.AUTHORIZATION)
         // Last, so only a signed-in request that passed every check gets the cookie.
-        .addFilterAt(new CsrfCookieWebFilter(secureCookies), SecurityWebFiltersOrder.LAST)
+        .addFilterAt(csrfCookie, SecurityWebFiltersOrder.LAST)
         .logout(logout ->
             logout
                 .requiresLogout(ServerWebExchangeMatchers.pathMatchers(HttpMethod.POST, "/logout"))
                 // The session goes last: clearing the security context after it would start a new
-                // session and send the browser a fresh SESSION cookie.
+                // session and send the browser a fresh SESSION cookie. The CSRF cookie goes too
+                // (login-and-sign-up.md, section 3.5).
                 .logoutHandler(
                     new DelegatingServerLogoutHandler(
                         new SecurityContextServerLogoutHandler(),
-                        new WebSessionServerLogoutHandler()))
+                        new WebSessionServerLogoutHandler(),
+                        csrfCookie.expireOnLogout()))
                 .logoutSuccessHandler(logoutSuccessHandler(registrations)))
         .oauth2Login(login ->
             login.authorizationRequestResolver(
