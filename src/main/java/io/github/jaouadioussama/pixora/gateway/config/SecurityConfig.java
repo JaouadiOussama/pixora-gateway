@@ -1,17 +1,31 @@
 package io.github.jaouadioussama.pixora.gateway.config;
 
+import java.net.URI;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.web.server.SecurityWebFiltersOrder;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
 import org.springframework.security.oauth2.client.ReactiveOAuth2AuthorizedClientManager;
+import org.springframework.security.oauth2.client.oidc.web.server.logout.OidcClientInitiatedServerLogoutSuccessHandler;
 import org.springframework.security.oauth2.client.registration.ReactiveClientRegistrationRepository;
 import org.springframework.security.oauth2.client.web.server.ServerOAuth2AuthorizedClientRepository;
 import org.springframework.security.oauth2.client.web.server.WebSessionServerOAuth2AuthorizedClientRepository;
 import org.springframework.security.web.server.SecurityWebFilterChain;
+import org.springframework.security.web.server.authentication.logout.DelegatingServerLogoutHandler;
+import org.springframework.security.web.server.authentication.logout.SecurityContextServerLogoutHandler;
+import org.springframework.security.web.server.authentication.logout.ServerLogoutSuccessHandler;
+import org.springframework.security.web.server.authentication.logout.WebSessionServerLogoutHandler;
+import org.springframework.security.web.server.csrf.CsrfWebFilter;
 import org.springframework.security.web.server.csrf.ServerCsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.server.savedrequest.NoOpServerRequestCache;
+import org.springframework.security.web.server.util.matcher.AndServerWebExchangeMatcher;
+import org.springframework.security.web.server.util.matcher.NegatedServerWebExchangeMatcher;
+import org.springframework.security.web.server.util.matcher.ServerWebExchangeMatcher;
+import org.springframework.security.web.server.util.matcher.ServerWebExchangeMatcher.MatchResult;
+import org.springframework.security.web.server.util.matcher.ServerWebExchangeMatchers;
+import org.springframework.web.server.WebSession;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Logs users in with Keycloak: the gateway is the OAuth2 client (authentication.md, section 3). */
@@ -26,6 +40,7 @@ class SecurityConfig {
       JsonMapper jsonMapper,
       @Value("${server.reactive.session.cookie.secure:true}") boolean secureCookies) {
     ProblemJsonResponses problems = new ProblemJsonResponses(jsonMapper);
+    CsrfCookieWebFilter csrfCookie = new CsrfCookieWebFilter(secureCookies);
     return http.authorizeExchange(exchanges ->
             exchanges
                 .pathMatchers("/actuator/health", "/actuator/health/**")
@@ -45,17 +60,64 @@ class SecurityConfig {
             handling.authenticationEntryPoint(
                 (exchange, failure) -> problems.unauthenticated(exchange)))
         .csrf(csrf ->
-            csrf.csrfTokenRepository(new SessionCsrfTokenRepository())
+            csrf.requireCsrfProtectionMatcher(csrfProtectedRequests())
+                .csrfTokenRepository(new SessionCsrfTokenRepository())
                 .csrfTokenRequestHandler(new ServerCsrfTokenRequestAttributeHandler())
                 .accessDeniedHandler((exchange, denied) -> problems.csrfTokenInvalid(exchange)))
         .addFilterAfter(
             new ApiSessionRefreshFilter(clients, problems), SecurityWebFiltersOrder.AUTHORIZATION)
         // Last, so only a signed-in request that passed every check gets the cookie.
-        .addFilterAt(new CsrfCookieWebFilter(secureCookies), SecurityWebFiltersOrder.LAST)
+        .addFilterAt(csrfCookie, SecurityWebFiltersOrder.LAST)
+        .logout(logout ->
+            logout
+                .requiresLogout(ServerWebExchangeMatchers.pathMatchers(HttpMethod.POST, "/logout"))
+                // The session goes last: clearing the security context after it would start a new
+                // session and send the browser a fresh SESSION cookie. The CSRF cookie goes too
+                // (login-and-sign-up.md, section 3.5).
+                .logoutHandler(
+                    new DelegatingServerLogoutHandler(
+                        new SecurityContextServerLogoutHandler(),
+                        new WebSessionServerLogoutHandler(),
+                        csrfCookie.expireOnLogout()))
+                .logoutSuccessHandler(logoutSuccessHandler(registrations)))
         .oauth2Login(login ->
             login.authorizationRequestResolver(
                 new PixoraAuthorizationRequestResolver(registrations)))
         .build();
+  }
+
+  /**
+   * Every state-changing request needs the CSRF token, except a logout that carries no live
+   * session: there is no token to compare and nothing to protect, and the user should still land on
+   * the welcome page, not on an error (authentication.md, section 8).
+   */
+  private static ServerWebExchangeMatcher csrfProtectedRequests() {
+    ServerWebExchangeMatcher logout =
+        ServerWebExchangeMatchers.pathMatchers(HttpMethod.POST, "/logout");
+    ServerWebExchangeMatcher withoutSession =
+        exchange ->
+            exchange
+                .getSession()
+                .map(WebSession::isStarted)
+                .flatMap(started -> started ? MatchResult.notMatch() : MatchResult.match());
+    return new AndServerWebExchangeMatcher(
+        CsrfWebFilter.DEFAULT_CSRF_MATCHER,
+        new NegatedServerWebExchangeMatcher(
+            new AndServerWebExchangeMatcher(logout, withoutSession)));
+  }
+
+  /**
+   * Ends the Keycloak session too and brings the user back to the welcome page, the only
+   * post-logout URI the realm allows (authentication.md, section 8). With no session there is no
+   * Keycloak session to end: the user goes straight to the welcome page.
+   */
+  private static ServerLogoutSuccessHandler logoutSuccessHandler(
+      ReactiveClientRegistrationRepository registrations) {
+    OidcClientInitiatedServerLogoutSuccessHandler handler =
+        new OidcClientInitiatedServerLogoutSuccessHandler(registrations);
+    handler.setPostLogoutRedirectUri("{baseUrl}/welcome");
+    handler.setLogoutSuccessUrl(URI.create("/welcome"));
+    return handler;
   }
 
   /**

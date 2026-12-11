@@ -19,7 +19,11 @@
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "redirectUris": ["http://localhost:*"],
-      "attributes": { "pkce.code.challenge.method": "S256", "access.token.lifespan": "5" },
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "access.token.lifespan": "5",
+        "post.logout.redirect.uris": "+"
+      },
       "defaultClientScopes": ["web-origins", "acr", "profile", "roles", "basic", "email"]
     }
   ],
