@@ -130,6 +130,23 @@ class UserRouteIT extends AbstractGatewayIT {
     assertThat(USER_SERVICE.requests()).isEmpty();
   }
 
+  @Test
+  void shouldAnswerNotFoundForMeUnderUsersWithoutReachingTheService() {
+    Login login = logIn();
+
+    for (String path : new String[] {"/api/v1/users/me", "/api/v1/users/me/anything"}) {
+      webTestClient
+          .get()
+          .uri(path)
+          .cookie("SESSION", login.after().getValue())
+          .exchange()
+          .expectStatus()
+          .isNotFound();
+    }
+
+    assertThat(USER_SERVICE.requests()).isEmpty();
+  }
+
   /** The claims of the JWT in an {@code Authorization: Bearer} header, as JSON text. */
   private static String payload(String authorization) {
     String jwt = authorization.substring("Bearer ".length());
