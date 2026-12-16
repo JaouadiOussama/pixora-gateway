@@ -20,6 +20,10 @@ FROM eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f1
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends --only-upgrade libc-bin libc6 libc-gconv-modules-extra locales \
     && rm -rf /var/lib/apt/lists/*
+# Temporary patch: the base ships /usr/bin/pebble (Canonical's service manager, not a dpkg package), built with Go
+# stdlib 1.27.3, which has the fixable HIGH CVE-2026-97044, 97047, 97048, 97049 and 97053. The image never runs it
+# (the entrypoint is java -jar). Remove this line once the base digest ships a pebble built with Go 1.27.5 or later.
+RUN rm /usr/bin/pebble
 RUN useradd --system --uid 10001 --no-create-home pixora
 USER 10001
 WORKDIR /app
