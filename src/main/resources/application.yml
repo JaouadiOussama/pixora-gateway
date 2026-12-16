@@ -35,6 +35,13 @@ spring:
               filters:
                 - TokenRelay=keycloak
                 - RewritePath=/api/v1/me(?<rest>.*), /v1/users/me$\{rest}
+            - id: users
+              uri: ${USER_SERVICE_URL}
+              predicates:
+                - Path=/api/v1/users/**
+              filters:
+                - TokenRelay=keycloak
+                - RewritePath=/api/(?<rest>.*), /$\{rest}
             # The gateway owns these paths: what it does not answer itself is not the app's.
             - id: gateway-paths
               uri: no://op
