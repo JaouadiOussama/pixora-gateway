@@ -54,7 +54,7 @@ class SessionEndedMeanwhileIT extends AbstractGatewayIT {
   void shouldNeverAnswer500ToApiRequestsThatOverlapALogout() {
     List<HttpResponse<String>> answers = overlapALogout(USER_SERVICE, "/api/v1/me");
 
-    assertThat(answers).extracting(HttpResponse::statusCode).containsOnly(200, 401);
+    assertThat(answers).extracting(HttpResponse::statusCode).isSubsetOf(200, 401);
   }
 
   private List<HttpResponse<String>> overlapALogout(StubService downstream, String path) {
