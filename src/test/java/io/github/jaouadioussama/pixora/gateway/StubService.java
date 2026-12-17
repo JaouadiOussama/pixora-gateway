@@ -1,6 +1,7 @@
 package io.github.jaouadioussama.pixora.gateway;
 
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -11,6 +12,7 @@ import reactor.netty.http.server.HttpServer;
 /**
  * A downstream service for the routing tests: it answers every request with the same body and
  * remembers what it received, so a test can check what the gateway sent (or that it sent nothing).
+ * It can also hold its answers until a test lets them go, to keep requests in flight.
  */
 final class StubService {
 
@@ -19,6 +21,7 @@ final class StubService {
 
   private final List<Request> requests = new CopyOnWriteArrayList<>();
   private final DisposableServer server;
+  private volatile CompletableFuture<Void> gate = CompletableFuture.completedFuture(null);
 
   StubService(MediaType contentType, String responseBody) {
     this.server =
@@ -31,9 +34,12 @@ final class StubService {
                   .requestHeaders()
                   .forEach(header -> headers.add(header.getKey(), header.getValue()));
               requests.add(new Request(request.method().name(), request.uri(), headers));
-              return response
-                  .header("Content-Type", contentType.toString())
-                  .sendString(Mono.just(responseBody));
+              return Mono.fromFuture(gate)
+                  .then(
+                      response
+                          .header("Content-Type", contentType.toString())
+                          .sendString(Mono.just(responseBody))
+                          .then());
             })
             .bindNow();
   }
@@ -47,6 +53,16 @@ final class StubService {
   }
 
   void reset() {
+    release();
     requests.clear();
+  }
+
+  /** Holds the answer to every request that arrives from now on, until {@link #release()}. */
+  void hold() {
+    gate = new CompletableFuture<>();
+  }
+
+  void release() {
+    gate.complete(null);
   }
 }
