@@ -8,9 +8,15 @@ RUN apt-get update \
 WORKDIR /workspace
 COPY .mvn .mvn
 COPY mvnw pom.xml ./
-RUN ./mvnw --batch-mode --no-transfer-progress dependency:go-offline
+# go-offline alone skips the compiler's annotationProcessorPaths (Error Prone, NullAway), so this layer also
+# runs `package` on a stub class. It downloads everything the real build needs and is cached until pom.xml
+# changes; the real build below runs offline (-o), so a source change never reaches Maven Central.
+RUN mkdir -p src/main/java \
+    && echo 'class Warmup {}' > src/main/java/Warmup.java \
+    && ./mvnw --batch-mode --no-transfer-progress dependency:go-offline package -DskipTests -Dspring-boot.repackage.skip=true \
+    && rm -rf src target
 COPY src src
-RUN ./mvnw --batch-mode --no-transfer-progress package -DskipTests \
+RUN ./mvnw --batch-mode --no-transfer-progress --offline package -DskipTests \
     && mv target/pixora-gateway-*.jar target/application.jar
 
 # Run stage: no configuration baked in, everything comes from environment variables (deployment.md).
