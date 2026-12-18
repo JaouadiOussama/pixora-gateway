@@ -39,7 +39,7 @@ final class TolerantSessionRepository<S extends Session> implements ReactiveSess
             error ->
                 error instanceof IllegalStateException && SESSION_ENDED.equals(error.getMessage()),
             error -> {
-              log.debug("Session {} ended before the response, nothing to save", session.getId());
+              log.debug("Session ended before the response, nothing to save");
               return Mono.empty();
             });
   }

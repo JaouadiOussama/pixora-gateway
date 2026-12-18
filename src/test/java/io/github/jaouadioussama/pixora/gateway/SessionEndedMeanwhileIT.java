@@ -3,20 +3,19 @@ package io.github.jaouadioussama.pixora.gateway;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpRequest.BodyPublishers;
-import java.net.http.HttpResponse;
-import java.net.http.HttpResponse.BodyHandlers;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
-import java.util.stream.IntStream;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
 
 /**
  * Requests that load the session and then see it ended by a logout meanwhile: they must not answer
@@ -26,10 +25,6 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 class SessionEndedMeanwhileIT extends AbstractGatewayIT {
 
   private static final int REQUESTS = 60;
-
-  @LocalServerPort int port;
-
-  private final HttpClient http = HttpClient.newHttpClient();
 
   @BeforeEach
   void forgetEarlierRequests() {
@@ -44,51 +39,80 @@ class SessionEndedMeanwhileIT extends AbstractGatewayIT {
   }
 
   @Test
-  void shouldAnswer200ToStaticRequestsThatOverlapALogout() {
-    List<HttpResponse<String>> answers = overlapALogout(WEB, "/chunk-kwcPOsAU.js");
+  void shouldAnswer200ToStaticRequestsThatOverlapALogout() throws Exception {
+    List<Integer> statuses = overlapALogout(WEB, "/chunk-kwcPOsAU.js");
 
-    assertThat(answers).extracting(HttpResponse::statusCode).containsOnly(200);
+    assertThat(statuses).hasSize(REQUESTS).containsOnly(200);
   }
 
   @Test
-  void shouldNeverAnswer500ToApiRequestsThatOverlapALogout() {
-    List<HttpResponse<String>> answers = overlapALogout(USER_SERVICE, "/api/v1/me");
+  void shouldNeverAnswer500ToApiRequestsThatOverlapALogout() throws Exception {
+    List<Integer> statuses = overlapALogout(USER_SERVICE, "/api/v1/me");
 
-    assertThat(answers).extracting(HttpResponse::statusCode).isSubsetOf(200, 401);
+    assertThat(statuses).hasSize(REQUESTS).isSubsetOf(200, 401);
   }
 
-  private List<HttpResponse<String>> overlapALogout(StubService downstream, String path) {
+  /**
+   * Holds {@value #REQUESTS} requests in flight, logs out, lets them go and returns their statuses.
+   * Then checks that no late save brought the ended session back.
+   */
+  private List<Integer> overlapALogout(StubService downstream, String path) throws Exception {
     Login login = logIn();
     String session = login.after().getValue();
     String csrf = csrfToken(login);
     downstream.reset();
     downstream.hold();
-    List<CompletableFuture<HttpResponse<String>>> requests =
-        IntStream.range(0, REQUESTS).mapToObj(i -> send(get(path, session))).toList();
-    await().atMost(Duration.ofSeconds(30)).until(() -> downstream.requests().size() == REQUESTS);
+    WebTestClient client = webTestClient.mutate().responseTimeout(Duration.ofSeconds(30)).build();
 
-    HttpResponse<String> logout = send(logout(session, csrf)).join();
-    downstream.release();
+    List<Integer> statuses = new ArrayList<>();
+    try (ExecutorService callers = Executors.newVirtualThreadPerTaskExecutor()) {
+      List<Future<Integer>> requests = new ArrayList<>();
+      for (int i = 0; i < REQUESTS; i++) {
+        requests.add(callers.submit(() -> statusOf(client, path, session)));
+      }
+      await().atMost(Duration.ofSeconds(30)).until(() -> downstream.requests().size() == REQUESTS);
 
-    assertThat(logout.statusCode()).isEqualTo(302);
-    return requests.stream().map(CompletableFuture::join).toList();
+      logOut(client, session, csrf);
+      downstream.release();
+      for (Future<Integer> request : requests) {
+        statuses.add(request.get());
+      }
+    }
+
+    client
+        .get()
+        .uri("/api/v1/me")
+        .cookie("SESSION", session)
+        .exchange()
+        .expectStatus()
+        .isUnauthorized();
+    return statuses;
   }
 
-  private CompletableFuture<HttpResponse<String>> send(HttpRequest request) {
-    return http.sendAsync(request, BodyHandlers.ofString());
+  private static int statusOf(WebTestClient client, String path, String session) {
+    return client
+        .get()
+        .uri(path)
+        .cookie("SESSION", session)
+        .exchange()
+        .returnResult(Void.class)
+        .getStatus()
+        .value();
   }
 
-  private HttpRequest get(String path, String session) {
-    return HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
-        .header("Cookie", "SESSION=" + session)
-        .build();
-  }
-
-  private HttpRequest logout(String session, String csrf) {
-    return HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/logout"))
-        .header("Cookie", "SESSION=" + session + "; XSRF-TOKEN=" + csrf)
-        .header("X-XSRF-TOKEN", csrf)
-        .POST(BodyPublishers.noBody())
-        .build();
+  /** The form POST the app sends, as in {@code LogoutIT}. */
+  private static void logOut(WebTestClient client, String session, String csrf) {
+    MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
+    form.add("_csrf", csrf);
+    client
+        .post()
+        .uri("/logout")
+        .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+        .cookie("SESSION", session)
+        .cookie("XSRF-TOKEN", csrf)
+        .bodyValue(form)
+        .exchange()
+        .expectStatus()
+        .isFound();
   }
 }

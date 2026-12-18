@@ -1,7 +1,6 @@
 package io.github.jaouadioussama.pixora.gateway.config;
 
-import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -36,11 +35,7 @@ class TolerantSessionRepositoryTest {
 
     StepVerifier.create(repository.save(session))
         .expectErrorSatisfies(error ->
-            assertThatIllegalStateException()
-                .isThrownBy(() -> {
-                  throw (IllegalStateException) error;
-                })
-                .withMessage("Redis is down"))
+            assertThat(error).isInstanceOf(IllegalStateException.class).hasMessage("Redis is down"))
         .verify();
   }
 
@@ -49,11 +44,7 @@ class TolerantSessionRepositoryTest {
     when(delegate.findById("id")).thenReturn(Mono.just(session));
     when(delegate.deleteById("id")).thenReturn(Mono.empty());
 
-    assertThatCode(
-            () -> {
-              StepVerifier.create(repository.findById("id")).expectNext(session).verifyComplete();
-              StepVerifier.create(repository.deleteById("id")).verifyComplete();
-            })
-        .doesNotThrowAnyException();
+    StepVerifier.create(repository.findById("id")).expectNext(session).verifyComplete();
+    StepVerifier.create(repository.deleteById("id")).verifyComplete();
   }
 }
