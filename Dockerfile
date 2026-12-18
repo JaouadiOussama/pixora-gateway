@@ -24,6 +24,11 @@ RUN apt-get update \
 # stdlib 1.27.3, which has the fixable HIGH CVE-2026-97044, 97047, 97048, 97049 and 97053. The image never runs it
 # (the entrypoint is java -jar). Remove this line once the base digest ships a pebble built with Go 1.27.5 or later.
 RUN rm /usr/bin/pebble
+# Temporary patch: the base still ships shadow 1:4.17.4-2ubuntu3, which has the fixable HIGH CVE-2026-150246 in
+# login.defs and passwd. Remove this line once the base digest ships shadow 1:4.17.4-2ubuntu3.2.
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends --only-upgrade login.defs passwd \
+    && rm -rf /var/lib/apt/lists/*
 RUN useradd --system --uid 10001 --no-create-home pixora
 USER 10001
 WORKDIR /app
