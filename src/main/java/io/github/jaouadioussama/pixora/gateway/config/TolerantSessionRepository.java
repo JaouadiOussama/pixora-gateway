@@ -63,7 +63,9 @@ final class TolerantSessionRepository<S extends Session> implements ReactiveSess
         .findById(id)
         .onErrorResume(
             error ->
-                error instanceof IllegalStateException && MISSING_KEY.contains(error.getMessage()),
+                error instanceof IllegalStateException
+                    && error.getMessage() != null
+                    && MISSING_KEY.contains(error.getMessage()),
             error -> {
               log.debug("Session partly gone, answering as without a session");
               return delegate.deleteById(id).then(Mono.empty());

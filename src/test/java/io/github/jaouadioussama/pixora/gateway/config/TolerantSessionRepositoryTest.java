@@ -8,6 +8,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.session.MapSession;
 import org.springframework.session.ReactiveSessionRepository;
 import reactor.core.publisher.Mono;
@@ -42,10 +44,15 @@ class TolerantSessionRepositoryTest {
         .verify();
   }
 
-  @Test
-  void shouldAnswerNoSessionAndDeleteItWhenTheSessionLacksCreationTime() {
-    when(delegate.findById("id"))
-        .thenReturn(Mono.error(new IllegalStateException("creationTime key must not be null")));
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "creationTime key must not be null",
+        "lastAccessedTime key must not be null",
+        "maxInactiveInterval key must not be null"
+      })
+  void shouldAnswerNoSessionAndDeleteItWhenTheSessionLacksABaseField(String message) {
+    when(delegate.findById("id")).thenReturn(Mono.error(new IllegalStateException(message)));
     when(delegate.deleteById("id")).thenReturn(Mono.empty());
 
     StepVerifier.create(repository.findById("id")).verifyComplete();
@@ -57,12 +64,17 @@ class TolerantSessionRepositoryTest {
     when(delegate.findById("id"))
         .thenReturn(Mono.error(new IllegalStateException("Redis is down")));
     when(delegate.findById("other")).thenReturn(Mono.error(new IllegalArgumentException("bad")));
+    when(delegate.findById("no-message")).thenReturn(Mono.error(new IllegalStateException()));
 
     StepVerifier.create(repository.findById("id"))
         .expectError(IllegalStateException.class)
         .verify();
     StepVerifier.create(repository.findById("other"))
         .expectError(IllegalArgumentException.class)
+        .verify();
+    StepVerifier.create(repository.findById("no-message"))
+        .expectErrorSatisfies(
+            error -> assertThat(error).isExactlyInstanceOf(IllegalStateException.class))
         .verify();
     verify(delegate, never()).deleteById(anyString());
   }
