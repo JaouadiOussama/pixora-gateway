@@ -1,7 +1,10 @@
 package io.github.jaouadioussama.pixora.gateway.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import org.junit.jupiter.api.Test;
@@ -37,6 +40,31 @@ class TolerantSessionRepositoryTest {
         .expectErrorSatisfies(error ->
             assertThat(error).isInstanceOf(IllegalStateException.class).hasMessage("Redis is down"))
         .verify();
+  }
+
+  @Test
+  void shouldAnswerNoSessionAndDeleteItWhenTheSessionLacksCreationTime() {
+    when(delegate.findById("id"))
+        .thenReturn(Mono.error(new IllegalStateException("creationTime key must not be null")));
+    when(delegate.deleteById("id")).thenReturn(Mono.empty());
+
+    StepVerifier.create(repository.findById("id")).verifyComplete();
+    verify(delegate).deleteById("id");
+  }
+
+  @Test
+  void shouldStillFailOnOtherLoadErrors() {
+    when(delegate.findById("id"))
+        .thenReturn(Mono.error(new IllegalStateException("Redis is down")));
+    when(delegate.findById("other")).thenReturn(Mono.error(new IllegalArgumentException("bad")));
+
+    StepVerifier.create(repository.findById("id"))
+        .expectError(IllegalStateException.class)
+        .verify();
+    StepVerifier.create(repository.findById("other"))
+        .expectError(IllegalArgumentException.class)
+        .verify();
+    verify(delegate, never()).deleteById(anyString());
   }
 
   @Test

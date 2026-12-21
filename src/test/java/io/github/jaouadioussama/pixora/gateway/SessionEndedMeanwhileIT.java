@@ -52,6 +52,53 @@ class SessionEndedMeanwhileIT extends AbstractGatewayIT {
     assertThat(statuses).hasSize(REQUESTS).isSubsetOf(200, 401);
   }
 
+  @Test
+  void shouldAnswer200ToStaticRequestWithASessionMissingCreationTime() throws Exception {
+    String session = storePartialSession();
+    long keysBefore = sessionKeys();
+
+    webTestClient
+        .get()
+        .uri("/chunk-kwcPOsAU.js")
+        .cookie("SESSION", session)
+        .exchange()
+        .expectStatus()
+        .isOk();
+
+    // Answering as without a session must not start a new one, and the broken hash is gone.
+    assertThat(sessionKeys()).isEqualTo(keysBefore - 1);
+    assertThat(sessionExists(session)).isFalse();
+  }
+
+  @Test
+  void shouldAnswer401ToApiRequestWithASessionMissingCreationTime() throws Exception {
+    String session = storePartialSession();
+
+    webTestClient
+        .get()
+        .uri("/api/v1/me")
+        .cookie("SESSION", session)
+        .exchange()
+        .expectStatus()
+        .isUnauthorized();
+    assertThat(USER_SERVICE.requests()).isEmpty();
+  }
+
+  @Test
+  void shouldTreatLaterRequestsWithTheSameCookieAsSignedOut() throws Exception {
+    String session = storePartialSession();
+    webTestClient.get().uri("/api/v1/me").cookie("SESSION", session).exchange();
+
+    webTestClient
+        .get()
+        .uri("/api/v1/me")
+        .cookie("SESSION", session)
+        .exchange()
+        .expectStatus()
+        .isUnauthorized();
+    assertThat(sessionExists(session)).isFalse();
+  }
+
   /**
    * Holds {@value #REQUESTS} requests in flight, logs out, lets them go and returns their statuses.
    * Then checks that no late save brought the ended session back.
@@ -98,6 +145,32 @@ class SessionEndedMeanwhileIT extends AbstractGatewayIT {
         .returnResult(Void.class)
         .getStatus()
         .value();
+  }
+
+  /**
+   * A signed-in session whose hash lost {@code creationTime}, as a read racing a logout sees it.
+   */
+  private String storePartialSession() throws Exception {
+    String session = logIn().after().getValue();
+    REDIS.execInContainer("redis-cli", "HDEL", sessionKey(session), "creationTime");
+    return session;
+  }
+
+  private boolean sessionExists(String session) throws Exception {
+    return !REDIS
+        .execInContainer("redis-cli", "EXISTS", sessionKey(session))
+        .getStdout()
+        .trim()
+        .equals("0");
+  }
+
+  private long sessionKeys() throws Exception {
+    String keys = REDIS.execInContainer("redis-cli", "KEYS", sessionKey("*")).getStdout().trim();
+    return keys.isEmpty() ? 0 : keys.lines().count();
+  }
+
+  private static String sessionKey(String session) {
+    return "pixora:gateway:session:sessions:" + session;
   }
 
   /** The form POST the app sends, as in {@code LogoutIT}. */
