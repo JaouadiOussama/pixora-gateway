@@ -2,6 +2,7 @@ package io.github.jaouadioussama.pixora.gateway;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 
@@ -128,7 +129,9 @@ class ApiSecurityIT extends AbstractGatewayIT {
         .expectStatus()
         .isUnauthorized()
         .expectHeader()
-        .contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
+        .contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+        .expectCookie()
+        .maxAge("SESSION", Duration.ZERO);
 
     assertThat(
             REDIS

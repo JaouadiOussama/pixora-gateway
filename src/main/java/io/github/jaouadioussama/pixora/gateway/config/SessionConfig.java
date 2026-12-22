@@ -22,4 +22,9 @@ class SessionConfig {
       }
     };
   }
+
+  @Bean
+  static BeanPostProcessor endedSessionCookieExpiry() {
+    return new EndedSessionCookieExpiry();
+  }
 }
