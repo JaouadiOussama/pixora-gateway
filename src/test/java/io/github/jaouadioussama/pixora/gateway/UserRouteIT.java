@@ -2,15 +2,21 @@ package io.github.jaouadioussama.pixora.gateway;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 
 class UserRouteIT extends AbstractGatewayIT {
+
+  @LocalServerPort private int port;
 
   @BeforeEach
   void forgetEarlierRequests() {
@@ -143,6 +149,32 @@ class UserRouteIT extends AbstractGatewayIT {
           .expectStatus()
           .isNotFound();
     }
+
+    assertThat(USER_SERVICE.requests()).isEmpty();
+  }
+
+  // Other spellings of "me". The firewall refuses most of them (400); an encoded letter is decoded
+  // before routing and hits users-me (404). A relaxed firewall must not open a way to the service.
+  @ParameterizedTest
+  @CsvSource({
+    "/api/v1/users//me, 400",
+    "/api/v1/users%2Fme, 400",
+    "/api/v1/users/%6De, 404",
+    "/api/v1/users/x/%2e%2e/me, 400",
+    "/api/v1/users/x/..;/me, 400",
+    "/api/v1/users/me;a=b, 400"
+  })
+  void shouldNotReachTheServiceWithARawVariantOfMeUnderUsers(String rawPath, int status) {
+    Login login = logIn();
+
+    webTestClient
+        .get()
+        // An absolute URI is sent as it is: a String would be encoded again.
+        .uri(URI.create("http://localhost:" + port + rawPath))
+        .cookie("SESSION", login.after().getValue())
+        .exchange()
+        .expectStatus()
+        .isEqualTo(status);
 
     assertThat(USER_SERVICE.requests()).isEmpty();
   }
