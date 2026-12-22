@@ -45,14 +45,11 @@ class MediaHandler implements WebHandler {
     if (key == null || !(HttpMethod.GET.equals(method) || HttpMethod.HEAD.equals(method))) {
       return problems.notFound(exchange);
     }
-    // Errors are handled before the answer starts: afterwards there is no status left to change.
+    // A failure can still get its own status until the first bytes of the answer are out.
     return (HttpMethod.HEAD.equals(method) ? head(key) : get(key))
-        .map(photo -> send(exchange, photo))
+        .map(photo -> send(exchange, key, photo))
         .onErrorResume(NoSuchKeyException.class, missing -> Mono.just(problems.notFound(exchange)))
-        .onErrorResume(error -> {
-          log.warn("Reading {} from storage failed, answering 503", key, error);
-          return Mono.just(problems.serviceUnavailable(exchange));
-        })
+        .onErrorResume(error -> Mono.just(unavailable(exchange, key, error)))
         .flatMap(Function.identity());
   }
 
@@ -68,7 +65,7 @@ class MediaHandler implements WebHandler {
         .map(object -> new Photo(object.response().contentLength(), Flux.from(object)));
   }
 
-  private static Mono<Void> send(ServerWebExchange exchange, Photo photo) {
+  private Mono<Void> send(ServerWebExchange exchange, String key, Photo photo) {
     ServerHttpResponse response = exchange.getResponse();
     HttpHeaders headers = response.getHeaders();
     // Every allowed key is a JPEG: the type comes from the pattern, never from storage.
@@ -79,11 +76,19 @@ class MediaHandler implements WebHandler {
     headers.set("Content-Security-Policy", "default-src 'none'; sandbox");
     return response
         .writeWith(photo.bytes().map(response.bufferFactory()::wrap))
-        // A failure before the first bytes must not leave an error answer cached for a year.
-        .doOnError(error -> {
-          if (!response.isCommitted()) {
-            headers.remove(HttpHeaders.CACHE_CONTROL);
-          }
-        });
+        // The stream can break before the first bytes: the same failure, so the same answer.
+        .onErrorResume(
+            error -> !response.isCommitted(),
+            error -> {
+              headers.remove(HttpHeaders.CACHE_CONTROL);
+              headers.remove(HttpHeaders.CONTENT_LENGTH);
+              headers.remove("Content-Security-Policy");
+              return unavailable(exchange, key, error);
+            });
+  }
+
+  private Mono<Void> unavailable(ServerWebExchange exchange, String key, Throwable error) {
+    log.warn("Reading {} from storage failed, answering 503", key, error);
+    return problems.serviceUnavailable(exchange);
   }
 }

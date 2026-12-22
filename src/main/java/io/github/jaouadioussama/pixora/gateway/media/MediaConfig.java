@@ -1,6 +1,7 @@
 package io.github.jaouadioussama.pixora.gateway.media;
 
 import io.github.jaouadioussama.pixora.gateway.config.ProblemJsonResponses;
+import java.time.Duration;
 import java.util.Map;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -30,6 +31,12 @@ class MediaConfig {
             StaticCredentialsProvider.create(
                 AwsBasicCredentials.create(storage.accessKey(), storage.secretKey())))
         .forcePathStyle(true)
+        // A storage that hangs gives 503 within seconds. Both limits end when the answer starts,
+        // so a long download is not cut.
+        .overrideConfiguration(config ->
+            config
+                .apiCallAttemptTimeout(Duration.ofSeconds(2))
+                .apiCallTimeout(Duration.ofSeconds(5)))
         .build();
   }
 
