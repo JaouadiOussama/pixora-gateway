@@ -45,7 +45,8 @@ class SecurityConfig {
             exchanges
                 .pathMatchers("/actuator/health", "/actuator/health/**")
                 .permitAll()
-                .pathMatchers("/api/**")
+                // Photos are for signed-in users only (media.md, section 7).
+                .pathMatchers("/api/**", "/media/**")
                 .authenticated()
                 // The rest is the Angular app: its welcome page is public and its guard protects
                 // the private pages, which only show what the API gives a signed-in user.
@@ -54,8 +55,8 @@ class SecurityConfig {
         // After login the user always lands on "/": returning to the first page asked is out of
         // scope.
         .requestCache(cache -> cache.requestCache(NoOpServerRequestCache.getInstance()))
-        // Only /api/** needs a session, and it never redirects to the login page: Angular reacts to
-        // a 401 (authentication.md, section 4).
+        // /api/** and /media/** need a session and never redirect to the login page: Angular reacts
+        // to a 401 (authentication.md, section 4).
         .exceptionHandling(handling ->
             handling.authenticationEntryPoint(
                 (exchange, failure) -> problems.unauthenticated(exchange)))

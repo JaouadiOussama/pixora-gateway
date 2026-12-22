@@ -10,7 +10,7 @@ import reactor.core.publisher.Mono;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Writes the gateway's own errors as RFC 9457 problem details (conventions.md, section 4.5). */
-final class ProblemJsonResponses {
+public final class ProblemJsonResponses {
 
   private static final String ABOUT_BLANK = "about:blank";
   private static final String CSRF_TOKEN_INVALID_TYPE =
@@ -18,7 +18,7 @@ final class ProblemJsonResponses {
 
   private final JsonMapper jsonMapper;
 
-  ProblemJsonResponses(JsonMapper jsonMapper) {
+  public ProblemJsonResponses(JsonMapper jsonMapper) {
     this.jsonMapper = jsonMapper;
   }
 
@@ -28,8 +28,16 @@ final class ProblemJsonResponses {
         exchange, HttpStatus.UNAUTHORIZED, "Sign in to use this endpoint.", "UNAUTHENTICATED");
   }
 
-  /** {@code 503} with the code {@code SERVICE_UNAVAILABLE}: a dependency (Keycloak) is down. */
-  Mono<Void> serviceUnavailable(ServerWebExchange exchange) {
+  /** {@code 404} with the code {@code NOT_FOUND}: there is nothing to serve at this path. */
+  public Mono<Void> notFound(ServerWebExchange exchange) {
+    return write(exchange, HttpStatus.NOT_FOUND, "Nothing was found here.", "NOT_FOUND");
+  }
+
+  /**
+   * {@code 503} with the code {@code SERVICE_UNAVAILABLE}: a dependency (Keycloak, object storage)
+   * is down.
+   */
+  public Mono<Void> serviceUnavailable(ServerWebExchange exchange) {
     return write(
         exchange,
         HttpStatus.SERVICE_UNAVAILABLE,
