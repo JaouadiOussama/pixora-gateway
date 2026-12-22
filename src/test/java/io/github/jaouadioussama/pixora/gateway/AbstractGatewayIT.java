@@ -20,6 +20,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseCookie;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.EntityExchangeResult;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.testcontainers.containers.GenericContainer;
@@ -32,6 +33,13 @@ import org.testcontainers.utility.MountableFile;
  */
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @AutoConfigureWebTestClient
+// Object storage for the context to start; MediaIT points these at a real one.
+@TestPropertySource(
+    properties = {
+      "S3_ENDPOINT=http://localhost:1",
+      "S3_ACCESS_KEY=gateway",
+      "S3_SECRET_KEY=test-only-gateway"
+    })
 public abstract class AbstractGatewayIT {
 
   /** The client secret of {@code pixora-bff} in {@code keycloak/pixora-realm.json}. */
