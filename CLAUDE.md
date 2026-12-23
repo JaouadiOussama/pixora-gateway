@@ -20,7 +20,7 @@ The rules for all Pixora repositories live in the hub (https://github.com/Jaouad
 
 ## This repository
 
-- Spring Boot 4.0.9 with Spring Cloud 2025.1.4 (Spring Cloud Gateway Server WebFlux). Root package `io.github.jaouadioussama.pixora.gateway`.
+- Spring Boot 4.0.10 with Spring Cloud 2025.1.4 (Spring Cloud Gateway Server WebFlux). Root package `io.github.jaouadioussama.pixora.gateway`.
 - Routes: `src/main/resources/application.yml`, matching the routing map in the hub's conventions.
 - No database. Sessions and rate limits live in Redis.
 
