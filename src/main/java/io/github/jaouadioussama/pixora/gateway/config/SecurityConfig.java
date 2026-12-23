@@ -17,6 +17,9 @@ import org.springframework.security.web.server.authentication.logout.DelegatingS
 import org.springframework.security.web.server.authentication.logout.SecurityContextServerLogoutHandler;
 import org.springframework.security.web.server.authentication.logout.ServerLogoutSuccessHandler;
 import org.springframework.security.web.server.authentication.logout.WebSessionServerLogoutHandler;
+import org.springframework.security.web.server.authorization.ServerAccessDeniedHandler;
+import org.springframework.security.web.server.context.ServerSecurityContextRepository;
+import org.springframework.security.web.server.context.WebSessionServerSecurityContextRepository;
 import org.springframework.security.web.server.csrf.CsrfWebFilter;
 import org.springframework.security.web.server.csrf.ServerCsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.server.savedrequest.NoOpServerRequestCache;
@@ -64,7 +67,7 @@ class SecurityConfig {
             csrf.requireCsrfProtectionMatcher(csrfProtectedRequests())
                 .csrfTokenRepository(new SessionCsrfTokenRepository())
                 .csrfTokenRequestHandler(new ServerCsrfTokenRequestAttributeHandler())
-                .accessDeniedHandler((exchange, denied) -> problems.csrfTokenInvalid(exchange)))
+                .accessDeniedHandler(csrfRefusal(problems)))
         .addFilterAfter(
             new ApiSessionRefreshFilter(clients, problems), SecurityWebFiltersOrder.AUTHORIZATION)
         // Last, so only a signed-in request that passed every check gets the cookie.
@@ -105,6 +108,26 @@ class SecurityConfig {
         CsrfWebFilter.DEFAULT_CSRF_MATCHER,
         new NegatedServerWebExchangeMatcher(
             new AndServerWebExchangeMatcher(logout, withoutSession)));
+  }
+
+  /**
+   * The CSRF check runs before the login is read, so an ended session, which has no token to
+   * compare, fails it first. A refused write on {@code /api/**} with nobody signed in is answered
+   * {@code 401}: the session check comes first (contracts/openapi/user-service.yaml), and the app
+   * starts the login on it.
+   */
+  private static ServerAccessDeniedHandler csrfRefusal(ProblemJsonResponses problems) {
+    ServerSecurityContextRepository logins = new WebSessionServerSecurityContextRepository();
+    return (exchange, denied) -> {
+      if (!exchange.getRequest().getPath().value().startsWith("/api/")) {
+        return problems.csrfTokenInvalid(exchange);
+      }
+      return logins
+          .load(exchange)
+          .hasElement()
+          .flatMap(signedIn ->
+              signedIn ? problems.csrfTokenInvalid(exchange) : problems.unauthenticated(exchange));
+    };
   }
 
   /**
