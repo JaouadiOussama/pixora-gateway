@@ -11,15 +11,10 @@ import org.springframework.test.context.TestPropertySource;
 class IdleTimeoutIT extends AbstractGatewayIT {
 
   @Test
-  void shouldAnswer401AfterTheIdleTimeout() throws Exception {
+  void shouldAnswer401AfterTheIdleTimeout() {
     Login login = logIn();
 
-    // Not by polling the API: every call with the cookie would reset the idle timer.
-    String key = "pixora:gateway:session:sessions:" + login.after().getValue();
-    await()
-        .atMost(Duration.ofSeconds(10))
-        .until(
-            () -> REDIS.execInContainer("redis-cli", "EXISTS", key).getStdout().trim().equals("0"));
+    awaitIdleTimeout(login);
 
     webTestClient
         .get()
@@ -30,5 +25,35 @@ class IdleTimeoutIT extends AbstractGatewayIT {
         .isUnauthorized()
         .expectHeader()
         .contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
+  }
+
+  @Test
+  void shouldAnswer401ToPatchAfterTheIdleTimeout() {
+    Login login = logIn();
+    String token = csrfToken(login);
+
+    awaitIdleTimeout(login);
+
+    webTestClient
+        .patch()
+        .uri("/api/v1/me")
+        .cookie("SESSION", login.after().getValue())
+        .cookie("XSRF-TOKEN", token)
+        .header("X-XSRF-TOKEN", token)
+        .exchange()
+        .expectStatus()
+        .isUnauthorized()
+        .expectBody()
+        .jsonPath("$.code")
+        .isEqualTo("UNAUTHENTICATED");
+  }
+
+  // Not by polling the API: every call with the cookie would reset the idle timer.
+  private static void awaitIdleTimeout(Login login) {
+    String key = "pixora:gateway:session:sessions:" + login.after().getValue();
+    await()
+        .atMost(Duration.ofSeconds(10))
+        .until(
+            () -> REDIS.execInContainer("redis-cli", "EXISTS", key).getStdout().trim().equals("0"));
   }
 }

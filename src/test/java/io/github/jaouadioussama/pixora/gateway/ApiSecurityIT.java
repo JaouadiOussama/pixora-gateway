@@ -3,8 +3,11 @@ package io.github.jaouadioussama.pixora.gateway;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
+import org.springframework.test.web.reactive.server.WebTestClient.RequestHeadersSpec;
+import org.springframework.test.web.reactive.server.WebTestClient.ResponseSpec;
 
 class ApiSecurityIT extends AbstractGatewayIT {
 
@@ -86,6 +89,69 @@ class ApiSecurityIT extends AbstractGatewayIT {
   }
 
   @Test
+  void shouldAnswer401ToPatchWithoutCookies() {
+    USER_SERVICE.reset();
+
+    expectUnauthenticated(webTestClient.patch().uri("/api/v1/me"));
+
+    assertThat(USER_SERVICE.requests()).isEmpty();
+  }
+
+  @Test
+  void shouldAnswer401ToPatchWithAnUnknownSession() {
+    USER_SERVICE.reset();
+
+    // What the browser still sends once its session has expired: both cookies and the header.
+    expectUnauthenticated(
+            webTestClient
+                .patch()
+                .uri("/api/v1/me")
+                .cookie("SESSION", UUID.randomUUID().toString())
+                .cookie("XSRF-TOKEN", "old-token")
+                .header("X-XSRF-TOKEN", "old-token"))
+        .expectCookie()
+        .doesNotExist("SESSION");
+
+    assertThat(USER_SERVICE.requests()).isEmpty();
+  }
+
+  @Test
+  void shouldAnswer401ToPatchWithASessionThatNeverSignedIn() {
+    String session = sessionCookie(start("/oauth2/authorization/keycloak")).getValue();
+
+    expectUnauthenticated(webTestClient.patch().uri("/api/v1/me").cookie("SESSION", session));
+  }
+
+  @Test
+  void shouldAnswer403ToPatchWithoutAValidCsrfTokenWhenSignedIn() {
+    Login login = logIn();
+    String session = login.after().getValue();
+    csrfToken(login);
+    USER_SERVICE.reset();
+
+    for (String header : new String[] {null, "wrong-token"}) {
+      var request = webTestClient.patch().uri("/api/v1/me").cookie("SESSION", session);
+      if (header != null) {
+        request.header("X-XSRF-TOKEN", header);
+      }
+      request
+          .exchange()
+          .expectStatus()
+          .isForbidden()
+          .expectBody()
+          .jsonPath("$.code")
+          .isEqualTo("CSRF_TOKEN_INVALID");
+    }
+
+    assertThat(USER_SERVICE.requests()).isEmpty();
+  }
+
+  @Test
+  void shouldKeepTheCsrfAnswerForAWriteOutsideTheApi() {
+    webTestClient.post().uri("/welcome").exchange().expectStatus().isForbidden();
+  }
+
+  @Test
   void shouldAcceptPostWithCsrfToken() {
     Login login = logIn();
     String token = csrfToken(login);
@@ -140,5 +206,18 @@ class ApiSecurityIT extends AbstractGatewayIT {
                 .getStdout()
                 .trim())
         .isEqualTo("0");
+  }
+
+  private static ResponseSpec expectUnauthenticated(RequestHeadersSpec<?> request) {
+    ResponseSpec response = request.exchange();
+    response
+        .expectStatus()
+        .isUnauthorized()
+        .expectHeader()
+        .contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+        .expectBody()
+        .jsonPath("$.code")
+        .isEqualTo("UNAUTHENTICATED");
+    return response;
   }
 }
