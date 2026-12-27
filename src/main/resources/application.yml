@@ -15,8 +15,8 @@ spring:
     name: pixora-gateway
   http:
     codecs:
-      # The logout form is the one body the gateway reads itself, in the CSRF check, before any
-      # route (ADR-0037, rule 6).
+      # The logout form is the one body the gateway reads itself, in the CSRF check, before the
+      # request body limit filter runs (ADR-0037, rule 6).
       max-in-memory-size: 32KB
   session:
     timeout: ${SESSION_IDLE_TIMEOUT:30m}

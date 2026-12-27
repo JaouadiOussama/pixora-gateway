@@ -143,6 +143,12 @@ class SecurityConfig {
     return handler;
   }
 
+  /** At most 32 KB for the body of every routed request (authentication.md, section 9). */
+  @Bean
+  RequestBodyLimitFilter requestBodyLimitFilter(JsonMapper jsonMapper) {
+    return new RequestBodyLimitFilter(new ProblemJsonResponses(jsonMapper));
+  }
+
   /**
    * Keeps the user's tokens in the Redis session, so they end with it (authentication.md, section
    * 3). Boot's default keeps them in the gateway's memory.
