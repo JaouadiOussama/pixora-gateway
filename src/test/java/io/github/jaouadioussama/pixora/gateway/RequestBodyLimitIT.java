@@ -2,7 +2,6 @@ package io.github.jaouadioussama.pixora.gateway;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -17,10 +16,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.web.server.LocalServerPort;
 
-/**
- * How the gateway treats request bodies (ADR-0037). The requests are sent with the JDK's client,
- * which sends a body of unknown length chunked, on a {@code GET} too.
- */
+/** How the gateway treats request bodies (ADR-0037). */
 class RequestBodyLimitIT extends AbstractGatewayIT {
 
   private static final int LOGOUT_LIMIT = 32_768;
@@ -40,17 +36,16 @@ class RequestBodyLimitIT extends AbstractGatewayIT {
     session = login.after().getValue();
     token = csrfToken(login);
     USER_SERVICE.reset();
-    WEB.reset();
   }
 
   @Test
   void shouldNotReadAFormOnTheApiForTheCsrfToken() {
     byte[] form = form("a=", 300_000);
 
-    var withHeader = send(write("POST", "/api/v1/me", form, false).header("Content-Type", FORM));
+    var withHeader = send(write("POST", "/api/v1/me", form).header("Content-Type", FORM));
     var withoutHeader =
         send(
-            request("POST", "/api/v1/me", form, false)
+            request("POST", "/api/v1/me", form)
                 .header("Cookie", "SESSION=" + session)
                 .header("Content-Type", FORM));
 
@@ -67,10 +62,10 @@ class RequestBodyLimitIT extends AbstractGatewayIT {
 
     var fieldOnly =
         send(
-            request("POST", "/api/v1/me", form, false)
+            request("POST", "/api/v1/me", form)
                 .header("Cookie", "SESSION=" + session)
                 .header("Content-Type", FORM));
-    var withHeader = send(write("POST", "/api/v1/me", form, false).header("Content-Type", FORM));
+    var withHeader = send(write("POST", "/api/v1/me", form).header("Content-Type", FORM));
 
     assertThat(fieldOnly.statusCode()).isEqualTo(403);
     assertThat(withHeader.statusCode()).isEqualTo(200);
@@ -88,14 +83,14 @@ class RequestBodyLimitIT extends AbstractGatewayIT {
     for (byte[] form : unreadable) {
       var answer =
           send(
-              request("POST", "/logout", form, false)
+              request("POST", "/logout", form)
                   .header("Cookie", "SESSION=" + session)
                   .header("Content-Type", FORM));
 
       assertThat(answer.statusCode()).isEqualTo(403);
       assertThat(answer.body()).contains("\"code\":\"CSRF_TOKEN_INVALID\"");
     }
-    assertThat(send(write("GET", "/api/v1/me", new byte[0], false)).statusCode()).isEqualTo(200);
+    assertThat(send(write("GET", "/api/v1/me", new byte[0])).statusCode()).isEqualTo(200);
   }
 
   private static byte[] body(int size) {
@@ -112,19 +107,15 @@ class RequestBodyLimitIT extends AbstractGatewayIT {
     return form;
   }
 
-  private HttpRequest.Builder request(String method, String path, byte[] body, boolean chunked) {
+  private HttpRequest.Builder request(String method, String path, byte[] body) {
     return HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
         .timeout(Duration.ofSeconds(10))
-        .method(
-            method,
-            chunked
-                ? BodyPublishers.ofInputStream(() -> new ByteArrayInputStream(body))
-                : BodyPublishers.ofByteArray(body));
+        .method(method, BodyPublishers.ofByteArray(body));
   }
 
   /** As the app sends it when signed in: the session cookie and the CSRF header. */
-  private HttpRequest.Builder write(String method, String path, byte[] body, boolean chunked) {
-    return request(method, path, body, chunked)
+  private HttpRequest.Builder write(String method, String path, byte[] body) {
+    return request(method, path, body)
         .header("Cookie", "SESSION=" + session)
         .header("X-XSRF-TOKEN", token);
   }
