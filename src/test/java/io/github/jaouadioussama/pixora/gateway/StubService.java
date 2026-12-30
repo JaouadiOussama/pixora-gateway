@@ -16,8 +16,8 @@ import reactor.netty.http.server.HttpServer;
  */
 final class StubService {
 
-  /** What the gateway sent: the method, the path with its query, and the headers. */
-  record Request(String method, String uri, HttpHeaders headers) {}
+  /** What the gateway sent: the method, the path with its query, the headers and the body. */
+  record Request(String method, String uri, HttpHeaders headers, byte[] body) {}
 
   private final List<Request> requests = new CopyOnWriteArrayList<>();
   private final DisposableServer server;
@@ -33,13 +33,21 @@ final class StubService {
               request
                   .requestHeaders()
                   .forEach(header -> headers.add(header.getKey(), header.getValue()));
-              requests.add(new Request(request.method().name(), request.uri(), headers));
-              return Mono.fromFuture(gate)
-                  .then(
-                      response
-                          .header("Content-Type", contentType.toString())
-                          .sendString(Mono.just(responseBody))
-                          .then());
+              return request
+                  .receive()
+                  .aggregate()
+                  .asByteArray()
+                  .defaultIfEmpty(new byte[0])
+                  .flatMap(body -> {
+                    requests.add(
+                        new Request(request.method().name(), request.uri(), headers, body));
+                    return Mono.fromFuture(gate)
+                        .then(
+                            response
+                                .header("Content-Type", contentType.toString())
+                                .sendString(Mono.just(responseBody))
+                                .then());
+                  });
             })
             .bindNow();
   }

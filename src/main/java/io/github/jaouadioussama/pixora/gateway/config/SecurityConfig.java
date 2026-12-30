@@ -21,7 +21,6 @@ import org.springframework.security.web.server.authorization.ServerAccessDeniedH
 import org.springframework.security.web.server.context.ServerSecurityContextRepository;
 import org.springframework.security.web.server.context.WebSessionServerSecurityContextRepository;
 import org.springframework.security.web.server.csrf.CsrfWebFilter;
-import org.springframework.security.web.server.csrf.ServerCsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.server.savedrequest.NoOpServerRequestCache;
 import org.springframework.security.web.server.util.matcher.AndServerWebExchangeMatcher;
 import org.springframework.security.web.server.util.matcher.NegatedServerWebExchangeMatcher;
@@ -66,7 +65,7 @@ class SecurityConfig {
         .csrf(csrf ->
             csrf.requireCsrfProtectionMatcher(csrfProtectedRequests())
                 .csrfTokenRepository(new SessionCsrfTokenRepository())
-                .csrfTokenRequestHandler(new ServerCsrfTokenRequestAttributeHandler())
+                .csrfTokenRequestHandler(new HeaderCsrfTokenRequestHandler())
                 .accessDeniedHandler(csrfRefusal(problems)))
         .addFilterAfter(
             new ApiSessionRefreshFilter(clients, problems), SecurityWebFiltersOrder.AUTHORIZATION)
