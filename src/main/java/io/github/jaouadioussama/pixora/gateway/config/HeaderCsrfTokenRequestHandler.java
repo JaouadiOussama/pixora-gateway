@@ -8,9 +8,9 @@ import reactor.core.publisher.Mono;
 
 /**
  * Reads the CSRF token from the {@code X-XSRF-TOKEN} header only (ADR-0037, rules 5 and 6).
- * Spring's handler looks in the form first, which reads the body before the gateway can limit it.
- * The {@code _csrf} field counts only on {@code POST /logout}, the one form there is, and a form
- * that can't be read, too large or badly encoded, is a missing token.
+ * Spring's handler looks in the form first, which reads the body before its size is checked. The
+ * {@code _csrf} field counts only on {@code POST /logout}, the one form there is, and a form that
+ * can't be read, too large or badly encoded, is a missing token.
  */
 class HeaderCsrfTokenRequestHandler extends ServerCsrfTokenRequestAttributeHandler {
 

@@ -33,6 +33,15 @@ public final class ProblemJsonResponses {
     return write(exchange, HttpStatus.NOT_FOUND, "Nothing was found here.", "NOT_FOUND");
   }
 
+  /** {@code 413} with the code {@code CONTENT_TOO_LARGE}: the request body is over the limit. */
+  Mono<Void> contentTooLarge(ServerWebExchange exchange) {
+    return write(
+        exchange,
+        HttpStatus.CONTENT_TOO_LARGE,
+        "The body can be at most 32 KB.",
+        "CONTENT_TOO_LARGE");
+  }
+
   /**
    * {@code 503} with the code {@code SERVICE_UNAVAILABLE}: a dependency (Keycloak, object storage)
    * is down.
